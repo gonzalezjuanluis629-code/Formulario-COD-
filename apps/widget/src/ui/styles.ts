@@ -40,6 +40,7 @@ export const CSS = `
 .cod-w50{grid-column:span 6}.cod-w33{grid-column:span 4}.cod-w25{grid-column:span 3}
 .cod-w66{grid-column:span 8}.cod-w75{grid-column:span 9}
 .cod-hidden{display:none}
+.cod-loc-solo{display:none}
 @keyframes cod-in{from{opacity:0;transform:translate3d(0,8px,0)}to{opacity:1;transform:none}}
 
 .cod-field label{display:block;font-size:12px;font-weight:600;color:var(--cod-text);margin-bottom:5px}

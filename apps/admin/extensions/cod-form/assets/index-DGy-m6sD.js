@@ -358,8 +358,9 @@ function mountLocation(wrap, config, state, onChange) {
   segs.forEach((btn) => {
     btn.addEventListener("click", () => void setMode(btn.dataset.mode));
   });
-  if (skipGps) {
-    report(config, "skipped");
+  if (skipGps) report(config, "skipped");
+  if (!gpsOn && c.manualEnabled) {
+    wrap.classList.add("cod-loc-solo");
     queueMicrotask(() => void setMode("manual"));
   }
   async function setMode(mode) {
@@ -964,7 +965,7 @@ function renderForm(root, config, state, handlers) {
   const fields = [...config.fields].sort((a, b) => a.order - b.order);
   for (const f of fields) box.appendChild(renderField(f, config, state, () => update(root, state)));
   if (config.addons.length) {
-    void import("./addons-2VlwCRjY.js").then(({ renderAddons }) => {
+    void import("./addons-DwQH53ut.js").then(({ renderAddons }) => {
       renderAddons(root.querySelector(".cod-addons-slot"), config, state, () => update(root, state));
     });
   }
@@ -1234,7 +1235,7 @@ function repaintOffers(root, state) {
   }
   const addonsSlot = root.querySelector(".cod-addons-slot");
   if (addonsSlot && config.addons.length) {
-    void import("./addons-2VlwCRjY.js").then(({ renderAddons }) => {
+    void import("./addons-DwQH53ut.js").then(({ renderAddons }) => {
       addonsSlot.innerHTML = "";
       renderAddons(addonsSlot, config, state, () => update(root, state));
     });
@@ -1296,6 +1297,7 @@ const CSS = `
 .cod-w50{grid-column:span 6}.cod-w33{grid-column:span 4}.cod-w25{grid-column:span 3}
 .cod-w66{grid-column:span 8}.cod-w75{grid-column:span 9}
 .cod-hidden{display:none}
+.cod-loc-solo{display:none}
 @keyframes cod-in{from{opacity:0;transform:translate3d(0,8px,0)}to{opacity:1;transform:none}}
 
 .cod-field label{display:block;font-size:12px;font-weight:600;color:var(--cod-text);margin-bottom:5px}
@@ -1609,7 +1611,7 @@ async function mount(opts) {
   root.className = "cod-root";
   shadow.appendChild(root);
   root.innerHTML = `<div class="cod-skeleton"><span></span><span></span><span></span></div>`;
-  if (host.dataset.mode !== "embedded") void import("./trigger-aK4yn1rQ.js").catch(() => void 0);
+  if (host.dataset.mode !== "embedded") void import("./trigger-ZNOY_-8a.js").catch(() => void 0);
   let config;
   try {
     config = await api.config(opts.productId, opts.variantId);
@@ -1672,7 +1674,7 @@ ${config.tokens.customCss}`;
   };
   const mode = isCart ? "popup" : host.dataset.mode === "popup" || host.dataset.mode === "embedded" ? host.dataset.mode : config.displayMode === "POPUP" ? "popup" : "embedded";
   if (mode === "popup") {
-    const { renderTrigger } = await import("./trigger-aK4yn1rQ.js");
+    const { renderTrigger } = await import("./trigger-ZNOY_-8a.js");
     root.innerHTML = "";
     root.classList.add("cod-root-trigger");
     const floating = host.dataset.floating === "true";
@@ -1716,7 +1718,7 @@ function preloadParts(config) {
   if (preloaded) return;
   preloaded = true;
   const go = () => {
-    if (config.addons.length) void import("./addons-2VlwCRjY.js").catch(() => void 0);
+    if (config.addons.length) void import("./addons-DwQH53ut.js").catch(() => void 0);
     if (config.fields.some((f) => f.type === "location")) {
       void import("./map-BOUckXBW.js").catch(() => void 0);
       try {

@@ -1,5 +1,5 @@
-import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-V-dWswze.js";
-import { renderTrigger } from "./trigger-aK4yn1rQ.js";
+import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-DGy-m6sD.js";
+import { renderTrigger } from "./trigger-ZNOY_-8a.js";
 let lastFocus = null;
 let lastSelected = null;
 let lastFormKey = "";
@@ -10,6 +10,7 @@ const PREVIEW_CSS = `
 .cod-field:hover{box-shadow:0 0 0 2px rgba(0,91,211,.25)}
 .cod-field.cod-selected{box-shadow:0 0 0 2px #005bd3}
 .cod-field.cod-selected.cod-hidden{display:block;opacity:.6}
+.cod-field.cod-loc-solo{display:block;opacity:.6}
 .cod-static .cod-field{animation:none}
 .cod-field.cod-selected::before{content:attr(data-label);position:absolute;top:-9px;right:6px;z-index:2;
   background:#005bd3;color:#fff;font-size:10px;font-weight:600;padding:1px 6px;border-radius:4px}`;

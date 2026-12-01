@@ -36,6 +36,7 @@ const PREVIEW_CSS = `
 .cod-field:hover{box-shadow:0 0 0 2px rgba(0,91,211,.25)}
 .cod-field.cod-selected{box-shadow:0 0 0 2px #005bd3}
 .cod-field.cod-selected.cod-hidden{display:block;opacity:.6}
+.cod-field.cod-loc-solo{display:block;opacity:.6}
 .cod-static .cod-field{animation:none}
 .cod-field.cod-selected::before{content:attr(data-label);position:absolute;top:-9px;right:6px;z-index:2;
   background:#005bd3;color:#fff;font-size:10px;font-weight:600;padding:1px 6px;border-radius:4px}`;

@@ -73,9 +73,11 @@ export function mountLocation(
   segs.forEach((btn) => {
     btn.addEventListener('click', () => void setMode(btn.dataset.mode as 'gps' | 'manual'));
   });
-  if (skipGps) {
-    report(config, 'skipped');
-    // Sin el botón del mapa, la dirección escrita ya queda elegida.
+  if (skipGps) report(config, 'skipped');
+  if (!gpsOn && c.manualEnabled) {
+    // Escribir la dirección es la única opción: el botón «Escribirla» no se
+    // muestra (no hay nada que elegir) y ya queda elegida.
+    wrap.classList.add('cod-loc-solo');
     queueMicrotask(() => void setMode('manual'));
   }
 
