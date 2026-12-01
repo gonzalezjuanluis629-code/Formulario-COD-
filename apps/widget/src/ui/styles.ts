@@ -122,6 +122,7 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,
 
 /* ── Ubicación ── */
 .cod-seg{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cod-seg-one{grid-template-columns:1fr}
 .cod-glider{display:none}
 /* Cada opción es un botón de verdad: fondo, borde, sombra, icono y se hunde al tocarlo. */
 .cod-seg-btn{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;

@@ -19,12 +19,16 @@ export function mountLocation(
   onChange: () => void,
 ): void {
   const c = config.location;
+  // Facebook en Android no deja usar la ubicación (se queda esperando y nunca
+  // responde): ahí no se ofrece y se va directo a escribir la dirección.
+  const skipGps = c.gpsEnabled && c.manualEnabled && facebookAndroid();
+  const gpsOn = c.gpsEnabled && !skipGps;
 
   wrap.innerHTML = `
     <label>Dirección de entrega <span class="cod-req">*</span></label>
-    <div class="cod-seg" role="radiogroup">
+    <div class="cod-seg${gpsOn && c.manualEnabled ? '' : ' cod-seg-one'}" role="radiogroup">
       <span class="cod-glider"></span>
-      ${c.gpsEnabled ? `
+      ${gpsOn ? `
       <button type="button" class="cod-seg-btn" data-mode="gps" role="radio" aria-checked="false">
         <span class="cod-seg-tag">★ Recomendado</span>
         <span class="cod-seg-ico"><span class="cod-spinner-sm"></span></span>
@@ -69,6 +73,11 @@ export function mountLocation(
   segs.forEach((btn) => {
     btn.addEventListener('click', () => void setMode(btn.dataset.mode as 'gps' | 'manual'));
   });
+  if (skipGps) {
+    report(config, 'skipped');
+    // Sin el botón del mapa, la dirección escrita ya queda elegida.
+    queueMicrotask(() => void setMode('manual'));
+  }
 
   async function setMode(mode: 'gps' | 'manual') {
     wrap.querySelector('.cod-seg')!.setAttribute('data-active', mode);
@@ -298,6 +307,16 @@ function metersBetween(a: number, b: number, c: number, d: number): number {
   const R = 6371000, toR = Math.PI / 180;
   const x = (d - b) * toR * Math.cos(((a + c) / 2) * toR), y = (c - a) * toR;
   return Math.sqrt(x * x + y * y) * R;
+}
+
+/** Navegador de Facebook en Android: ahí la ubicación nunca responde. */
+function facebookAndroid(): boolean {
+  return isFacebookAndroid(navigator.userAgent || '');
+}
+
+/** (Sin navegador, para probarla.) ¿Este agente es el navegador de Facebook en Android? Instagram no cuenta. */
+export function isFacebookAndroid(ua: string): boolean {
+  return !/Instagram/i.test(ua) && /FBAN|FBAV|FB_IAB|FB4A/i.test(ua) && /Android/i.test(ua);
 }
 
 /** Navegador dentro de Facebook o Instagram (de ahí viene casi todo el tráfico de anuncios). */
