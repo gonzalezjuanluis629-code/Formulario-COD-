@@ -314,7 +314,7 @@ function buttonIconSvg(name, className = "") {
 }
 function mountLocation(wrap, config, state, onChange) {
   const c = config.location;
-  const skipGps = c.gpsEnabled && c.manualEnabled && facebookAndroid();
+  const skipGps = c.gpsEnabled && c.manualEnabled && inAppBrowser() !== null;
   const gpsOn = c.gpsEnabled && !skipGps;
   wrap.innerHTML = `
     <label>Dirección de entrega <span class="cod-req">*</span></label>
@@ -608,14 +608,10 @@ function metersBetween(a, b, c, d) {
   const x = (d - b) * toR * Math.cos((a + c) / 2 * toR), y = (c - a) * toR;
   return Math.sqrt(x * x + y * y) * R;
 }
-function facebookAndroid() {
-  return isFacebookAndroid(navigator.userAgent || "");
-}
-function isFacebookAndroid(ua) {
-  return !/Instagram/i.test(ua) && /FBAN|FBAV|FB_IAB|FB4A/i.test(ua) && /Android/i.test(ua);
-}
 function inAppBrowser() {
-  const ua = navigator.userAgent || "";
+  return metaInAppBrowser(navigator.userAgent || "");
+}
+function metaInAppBrowser(ua) {
   if (/Instagram/i.test(ua)) return "ig";
   if (/FBAN|FBAV|FB_IAB|FBIOS|FB4A/i.test(ua)) return "fb";
   return null;
@@ -968,7 +964,7 @@ function renderForm(root, config, state, handlers) {
   const fields = [...config.fields].sort((a, b) => a.order - b.order);
   for (const f of fields) box.appendChild(renderField(f, config, state, () => update(root, state)));
   if (config.addons.length) {
-    void import("./addons-CudbhQKU.js").then(({ renderAddons }) => {
+    void import("./addons-2VlwCRjY.js").then(({ renderAddons }) => {
       renderAddons(root.querySelector(".cod-addons-slot"), config, state, () => update(root, state));
     });
   }
@@ -1238,7 +1234,7 @@ function repaintOffers(root, state) {
   }
   const addonsSlot = root.querySelector(".cod-addons-slot");
   if (addonsSlot && config.addons.length) {
-    void import("./addons-CudbhQKU.js").then(({ renderAddons }) => {
+    void import("./addons-2VlwCRjY.js").then(({ renderAddons }) => {
       addonsSlot.innerHTML = "";
       renderAddons(addonsSlot, config, state, () => update(root, state));
     });
@@ -1613,7 +1609,7 @@ async function mount(opts) {
   root.className = "cod-root";
   shadow.appendChild(root);
   root.innerHTML = `<div class="cod-skeleton"><span></span><span></span><span></span></div>`;
-  if (host.dataset.mode !== "embedded") void import("./trigger-emwbmotg.js").catch(() => void 0);
+  if (host.dataset.mode !== "embedded") void import("./trigger-aK4yn1rQ.js").catch(() => void 0);
   let config;
   try {
     config = await api.config(opts.productId, opts.variantId);
@@ -1676,7 +1672,7 @@ ${config.tokens.customCss}`;
   };
   const mode = isCart ? "popup" : host.dataset.mode === "popup" || host.dataset.mode === "embedded" ? host.dataset.mode : config.displayMode === "POPUP" ? "popup" : "embedded";
   if (mode === "popup") {
-    const { renderTrigger } = await import("./trigger-emwbmotg.js");
+    const { renderTrigger } = await import("./trigger-aK4yn1rQ.js");
     root.innerHTML = "";
     root.classList.add("cod-root-trigger");
     const floating = host.dataset.floating === "true";
@@ -1720,7 +1716,7 @@ function preloadParts(config) {
   if (preloaded) return;
   preloaded = true;
   const go = () => {
-    if (config.addons.length) void import("./addons-CudbhQKU.js").catch(() => void 0);
+    if (config.addons.length) void import("./addons-2VlwCRjY.js").catch(() => void 0);
     if (config.fields.some((f) => f.type === "location")) {
       void import("./map-BOUckXBW.js").catch(() => void 0);
       try {

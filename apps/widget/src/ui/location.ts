@@ -19,9 +19,9 @@ export function mountLocation(
   onChange: () => void,
 ): void {
   const c = config.location;
-  // Facebook en Android no deja usar la ubicación (se queda esperando y nunca
-  // responde): ahí no se ofrece y se va directo a escribir la dirección.
-  const skipGps = c.gpsEnabled && c.manualEnabled && facebookAndroid();
+  // Dentro de Facebook o Instagram (Android y iPhone) la ubicación casi nunca
+  // funciona: ahí no se ofrece y se va directo a escribir la dirección.
+  const skipGps = c.gpsEnabled && c.manualEnabled && inAppBrowser() !== null;
   const gpsOn = c.gpsEnabled && !skipGps;
 
   wrap.innerHTML = `
@@ -309,19 +309,13 @@ function metersBetween(a: number, b: number, c: number, d: number): number {
   return Math.sqrt(x * x + y * y) * R;
 }
 
-/** Navegador de Facebook en Android: ahí la ubicación nunca responde. */
-function facebookAndroid(): boolean {
-  return isFacebookAndroid(navigator.userAgent || '');
-}
-
-/** (Sin navegador, para probarla.) ¿Este agente es el navegador de Facebook en Android? Instagram no cuenta. */
-export function isFacebookAndroid(ua: string): boolean {
-  return !/Instagram/i.test(ua) && /FBAN|FBAV|FB_IAB|FB4A/i.test(ua) && /Android/i.test(ua);
-}
-
 /** Navegador dentro de Facebook o Instagram (de ahí viene casi todo el tráfico de anuncios). */
 function inAppBrowser(): 'fb' | 'ig' | null {
-  const ua = navigator.userAgent || '';
+  return metaInAppBrowser(navigator.userAgent || '');
+}
+
+/** (Sin navegador, para probarla.) ¿Este agente es el navegador de Facebook o Instagram? */
+export function metaInAppBrowser(ua: string): 'fb' | 'ig' | null {
   if (/Instagram/i.test(ua)) return 'ig';
   if (/FBAN|FBAV|FB_IAB|FBIOS|FB4A/i.test(ua)) return 'fb';
   return null;
