@@ -294,7 +294,14 @@ export class SubmitService {
     };
   }
 
-  /** Sustituye {nombre} {telefono} {pedido} {total} y arma la URL wa.me. */
+  /**
+   * Sustituye {nombre} {telefono} {pedido} {total} y arma el enlace de WhatsApp.
+   *
+   * Va directo a api.whatsapp.com/send (el mismo destino al que redirige wa.me):
+   * la redirección de wa.me cambia cada emoji por «�» cuando el enlace se abre
+   * desde un navegador (p. ej. el de Facebook/Instagram), así que el cliente
+   * mandaba «Hola � ya realicé mi pedido».
+   */
   private buildWhatsappUrl(
     phone: string,
     template: string,
@@ -313,7 +320,7 @@ export class SubmitService {
       .replace(/\n{3,}/g, '\n\n')
       .trim();
     const digits = phone.replace(/\D/g, '');
-    return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+    return `https://api.whatsapp.com/send/?phone=${digits}&text=${encodeURIComponent(msg)}&type=phone_number&app_absent=0`;
   }
 
   /**

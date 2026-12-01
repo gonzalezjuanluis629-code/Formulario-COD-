@@ -527,7 +527,7 @@ export const SubmitResponseSchema = z.object({
   redirectTarget: z.enum(['thankyou', 'whatsapp', 'none']),
   /** Página de gracias del tema, ya resuelta. */
   redirectUrl: z.string(),
-  /** URL wa.me lista (número + mensaje con variables sustituidas), o null. */
+  /** Enlace de WhatsApp listo (api.whatsapp.com/send con número y mensaje), o null. */
   whatsappUrl: z.string().nullable(),
   redirectDelayMs: z.number().int(),
   /** Píxel de compra (client-side). El eventId se comparte con el CAPI para deduplicar. */
