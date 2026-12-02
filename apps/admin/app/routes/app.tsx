@@ -26,6 +26,7 @@ export default function AppLayout() {
           <a href="/app/forms">Formularios</a>
           <a href="/app/design">Diseño</a>
           <a href="/app/offers">Ofertas y descuentos</a>
+          <a href="/app/exit">Antes de irse</a>
           <a href="/app/shipping">Envíos</a>
           <a href="/app/orders">Pedidos</a>
           <a href="/app/analytics">Analítica</a>

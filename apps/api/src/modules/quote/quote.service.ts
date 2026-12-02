@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { QuoteRequest, QuoteResponse, Offer, CartLine } from '@cod/contracts';
-import { ShopSettingsSchema, OfferSchema, provinceAllows } from '@cod/contracts';
+import { ShopSettingsSchema, OfferSchema, provinceAllows, EXIT_OFFER_CODE, type ShopSettings } from '@cod/contracts';
+import type { ValidatedDiscount } from '@cod/pricing';
 import { quote as runPricing, offerDiscount } from '@cod/pricing';
 import { PageOffersService } from '../page-offers/page-offers.service';
 import { PrismaService } from '../../infra/prisma/prisma.service';
@@ -91,7 +92,10 @@ export class QuoteService {
       }
     }
 
-    let discount = await this.discounts.validate(ctx, dto.discountCode ?? null);
+    // Oferta «Antes de irte» aceptada: vale ESE descuento (el de la tienda, no el
+    // que diga el navegador) y reemplaza cualquier cupón escrito.
+    const exit = dto.exitOffer ? exitDiscount(settings) : null;
+    let discount = exit ?? await this.discounts.validate(ctx, dto.discountCode ?? null);
     let discountBaseCents: number | null = null;
     if (discount?.productIds?.length) {
       const ids = new Set(discount.productIds);
@@ -233,4 +237,14 @@ function mergeLines(cart: CartLine[]): CartLine[] {
     merged.set(id, (merged.get(id) ?? 0) + l.qty);
   }
   return [...merged].map(([variantId, qty]) => ({ variantId, qty }));
+}
+
+/** El descuento de la oferta «Antes de irte», si la tienda la tiene encendida. */
+export function exitDiscount(settings: ShopSettings): ValidatedDiscount | null {
+  const o = settings.exitIntent.offer;
+  if (!o.enabled) return null;
+  const label = 'Oferta antes de irte';
+  if (o.kind === 'FREE_SHIPPING') return { code: EXIT_OFFER_CODE, source: 'APP', label, kind: 'FREE_SHIPPING' };
+  if (o.kind === 'FIXED') return o.valueCents > 0 ? { code: EXIT_OFFER_CODE, source: 'APP', label, kind: 'FIXED', valueCents: o.valueCents } : null;
+  return o.valueBps > 0 ? { code: EXIT_OFFER_CODE, source: 'APP', label, kind: 'PERCENTAGE', valueBps: o.valueBps } : null;
 }

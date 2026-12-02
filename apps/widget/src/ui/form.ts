@@ -17,6 +17,8 @@ import { mountLocation } from './location';
 import { renderOffers } from './offers';
 import { provinceAllows } from '../core/province';
 import { money } from '@cod/pricing';
+import { api } from '../core/api';
+import type { ExitHooks } from './exit';
 
 /**
  * Renderiza los campos que vengan del panel. NO hay campos hardcodeados:
@@ -90,7 +92,42 @@ export function renderForm(
     update(root, state);
   });
   update(root, state);
+
+  // «Antes de irte»: la ventana del formulario pregunta aquí antes de cerrar.
+  const hooks: ExitHooks = {
+    formId: config.formId,
+    sessionId: state.idempotencyKey,
+    product: config.product.title,
+    currency: config.settings.currency,
+    productImage: config.product.image,
+    busy: () => !!root.querySelector('.cod-done') || !!root.querySelector('.cod-submit.cod-loading'),
+    prices: () => state.exitPrices(),
+    accept: () => {
+      state.acceptExitOffer();
+      // El cupón ya no hace falta: la oferta lo reemplaza.
+      root.querySelectorAll<HTMLElement>('.cod-discount').forEach((d) => {
+        const field = d.closest<HTMLElement>('.cod-field');
+        if (field) { clearError(field); field.style.display = 'none'; }
+      });
+      let note = root.querySelector<HTMLElement>('.cod-exit-applied');
+      if (!note) {
+        note = document.createElement('div');
+        note.className = 'cod-exit-applied';
+        root.querySelector('.cod-form-error')?.before(note);
+      }
+      const o = config.settings.exitIntent.offer;
+      const what = o.kind === 'FREE_SHIPPING' ? 'envío gratis'
+        : o.kind === 'FIXED' ? `${money(o.valueCents, config.settings.currency).replace(/\.00$/, '')} de descuento`
+        : `${Math.round(o.valueBps / 100)}% de descuento`;
+      note.innerHTML = `${GIFT_ICON}<span>${esc(`Oferta aplicada: ${what}`)}</span>`;
+    },
+    track: (kind, extra) => api.exit({ formId: config.formId, sessionId: state.idempotencyKey, kind, product: config.product.title, ...extra }),
+  };
+  (root as HTMLElement & { codExit?: ExitHooks }).codExit = hooks;
+  root.setAttribute('data-cod-exit', '');
 }
+
+const GIFT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg>';
 
 /** «Finalizar pedido · RD$ 2,140» con el precio que dio el servidor. */
 function paintPrice(root: HTMLElement, state: FormState): void {

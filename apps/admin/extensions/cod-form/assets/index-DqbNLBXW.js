@@ -93,6 +93,14 @@ const api = {
     } catch {
     }
     void fetch(url("/track"), { method: "POST", headers: { "Content-Type": DIRECT ? "text/plain;charset=UTF-8" : "application/json" }, body, keepalive: true });
+  },
+  /** «Antes de irse»: vio/aceptó la oferta, vio/contestó la encuesta. Sin esperar respuesta. */
+  exit: (ev) => {
+    const body = JSON.stringify(ev);
+    try {
+      void fetch(url("/exit"), { method: "POST", headers: { "Content-Type": DIRECT ? "text/plain;charset=UTF-8" : "application/json" }, body, keepalive: true }).catch(() => void 0);
+    } catch {
+    }
   }
 };
 const shopRoot = () => {
@@ -965,7 +973,7 @@ function renderForm(root, config, state, handlers) {
   const fields = [...config.fields].sort((a, b) => a.order - b.order);
   for (const f of fields) box.appendChild(renderField(f, config, state, () => update(root, state)));
   if (config.addons.length) {
-    void import("./addons-D2OXbykH.js").then(({ renderAddons }) => {
+    void import("./addons-CtU-sf0O.js").then(({ renderAddons }) => {
       renderAddons(root.querySelector(".cod-addons-slot"), config, state, () => update(root, state));
     });
   }
@@ -989,7 +997,40 @@ function renderForm(root, config, state, handlers) {
     update(root, state);
   });
   update(root, state);
+  const hooks = {
+    formId: config.formId,
+    sessionId: state.idempotencyKey,
+    product: config.product.title,
+    currency: config.settings.currency,
+    productImage: config.product.image,
+    busy: () => !!root.querySelector(".cod-done") || !!root.querySelector(".cod-submit.cod-loading"),
+    prices: () => state.exitPrices(),
+    accept: () => {
+      var _a2;
+      state.acceptExitOffer();
+      root.querySelectorAll(".cod-discount").forEach((d) => {
+        const field = d.closest(".cod-field");
+        if (field) {
+          clearError(field);
+          field.style.display = "none";
+        }
+      });
+      let note = root.querySelector(".cod-exit-applied");
+      if (!note) {
+        note = document.createElement("div");
+        note.className = "cod-exit-applied";
+        (_a2 = root.querySelector(".cod-form-error")) == null ? void 0 : _a2.before(note);
+      }
+      const o = config.settings.exitIntent.offer;
+      const what = o.kind === "FREE_SHIPPING" ? "envío gratis" : o.kind === "FIXED" ? `${money(o.valueCents, config.settings.currency).replace(/\.00$/, "")} de descuento` : `${Math.round(o.valueBps / 100)}% de descuento`;
+      note.innerHTML = `${GIFT_ICON}<span>${esc(`Oferta aplicada: ${what}`)}</span>`;
+    },
+    track: (kind, extra) => api.exit({ formId: config.formId, sessionId: state.idempotencyKey, kind, product: config.product.title, ...extra })
+  };
+  root.codExit = hooks;
+  root.setAttribute("data-cod-exit", "");
 }
+const GIFT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg>';
 function paintPrice(root, state) {
   const el = root.querySelector(".cod-submit-price");
   const mode = state.config.tokens.submit.priceDisplay;
@@ -1240,7 +1281,7 @@ function repaintOffers(root, state) {
   }
   const addonsSlot = root.querySelector(".cod-addons-slot");
   if (addonsSlot && config.addons.length) {
-    void import("./addons-D2OXbykH.js").then(({ renderAddons }) => {
+    void import("./addons-CtU-sf0O.js").then(({ renderAddons }) => {
       addonsSlot.innerHTML = "";
       renderAddons(addonsSlot, config, state, () => update(root, state));
     });
@@ -1604,6 +1645,55 @@ ${cardAnimationCss("cod-card", '.cod-bump-on,.cod-upsell-on,.cod-offer[aria-chec
 .cod-mode-page .cod-modal-body{padding-top:12px}
 .cod-mode-page .cod-modal-body>.cod-root{max-width:520px;margin:0 auto}
 
+/* «Antes de irte»: oferta y encuesta al cerrar sin pedir */
+.cod-exit-layer{padding:4px 8px 8px}
+.cod-exit{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;color:var(--cod-text);
+  animation:cod-exit-in .32s cubic-bezier(.2,.8,.2,1) both}
+@keyframes cod-exit-in{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+.cod-exit-badge{display:inline-block;padding:5px 12px;border-radius:999px;background:var(--cod-brand);color:#fff;
+  font-size:11px;font-weight:800;letter-spacing:.08em}
+.cod-exit-hero{position:relative;width:100%;display:flex;justify-content:center;margin:4px 0 6px}
+.cod-exit-img{width:132px;height:132px;object-fit:cover;border-radius:18px;background:var(--cod-field);
+  box-shadow:0 10px 28px -12px rgba(0,0,0,.35)}
+.cod-exit-art{position:relative;display:inline-block;margin-right:40px}
+.cod-exit-ticket{position:absolute;right:-52px;bottom:-10px;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;min-width:86px;height:86px;padding:0 8px;border-radius:50%;background:#e11d48;color:#fff;
+  box-shadow:0 8px 20px -6px rgba(225,29,72,.55);transform:rotate(-8deg);border:3px solid var(--cod-surface)}
+.cod-exit-solo{position:relative;right:auto;bottom:auto;min-width:128px;height:128px;margin:6px 0 2px;border-width:0;transform:rotate(-6deg)}
+.cod-exit-solo b{font-size:34px!important}
+.cod-exit-solo small{font-size:10.5px!important}
+.cod-exit-ticket b{font-size:24px;font-weight:900;line-height:1;letter-spacing:-.02em}
+.cod-exit-ticket small{font-size:8.5px;font-weight:800;letter-spacing:.06em;margin-top:3px}
+.cod-exit-title{margin:6px 0 0;font-size:21px;font-weight:800;line-height:1.2;letter-spacing:-.01em}
+.cod-exit-text{margin:0;font-size:14.5px;line-height:1.45;color:var(--cod-muted);max-width:340px}
+.cod-exit-prices{display:flex;align-items:baseline;gap:10px;margin-top:2px}
+.cod-exit-prices s{color:var(--cod-muted);font-size:15px}
+.cod-exit-prices b{font-size:24px;font-weight:900;color:var(--cod-text)}
+.cod-exit-cta{width:100%;height:var(--cod-btn-height,52px);margin-top:6px;border:0;border-radius:var(--cod-btn-radius,12px);
+  background:var(--cod-btn-bg,var(--cod-brand));color:var(--cod-btn-color,#fff);font:inherit;font-size:16.5px;font-weight:800;
+  cursor:pointer;box-shadow:var(--cod-btn-shadow,0 8px 18px -8px rgba(0,0,0,.45));transition:transform .12s ease,opacity .15s ease}
+.cod-exit-cta:active{transform:scale(.985)}
+.cod-exit-cta:disabled{opacity:.45;cursor:default;box-shadow:none}
+.cod-exit-no{border:0;background:none;color:var(--cod-muted);font:inherit;font-size:14px;font-weight:600;padding:8px 14px;cursor:pointer;
+  text-decoration:underline;text-underline-offset:3px}
+.cod-exit-opts{display:flex;flex-direction:column;gap:8px;width:100%;margin-top:4px}
+.cod-exit-opt{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:10px 14px;text-align:left;
+  border:1.5px solid var(--cod-border);border-radius:var(--cod-radius,12px);background:var(--cod-field);color:var(--cod-text);
+  font:inherit;font-size:15px;font-weight:600;cursor:pointer;transition:border-color .15s ease,background .15s ease}
+.cod-exit-opt[aria-checked="true"]{border-color:var(--cod-brand);background:color-mix(in srgb,var(--cod-brand) 7%,var(--cod-field))}
+.cod-exit-dot{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--cod-border);background:var(--cod-surface);
+  box-shadow:inset 0 0 0 4px var(--cod-surface);transition:all .15s ease}
+.cod-exit-opt[aria-checked="true"] .cod-exit-dot{border-color:var(--cod-brand);background:var(--cod-brand)}
+.cod-exit-comment{width:100%;box-sizing:border-box;min-height:64px;padding:12px 14px;border:1.5px solid var(--cod-border);
+  border-radius:var(--cod-radius,12px);background:var(--cod-field);color:var(--cod-text);font:inherit;font-size:16px;resize:vertical}
+.cod-exit-comment:focus{outline:none;border-color:var(--cod-brand)}
+.cod-exit-thanks{padding:28px 8px}
+.cod-exit-ok{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--cod-ok,#16a34a);color:#fff}
+.cod-exit-ok svg{width:34px;height:34px}
+.cod-exit-applied{display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border-radius:var(--cod-radius,12px);
+  background:color-mix(in srgb,var(--cod-ok,#16a34a) 10%,transparent);color:var(--cod-ok,#16a34a);font-size:14px;font-weight:700}
+.cod-exit-applied svg{flex:none;width:20px;height:20px}
+
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 `;
 async function mount(opts) {
@@ -1616,7 +1706,7 @@ async function mount(opts) {
   root.className = "cod-root";
   shadow.appendChild(root);
   root.innerHTML = `<div class="cod-skeleton"><span></span><span></span><span></span></div>`;
-  if (host.dataset.mode !== "embedded") void import("./trigger-D-7WOTt-.js").catch(() => void 0);
+  if (host.dataset.mode !== "embedded") void import("./trigger-CDqRgFE_.js").catch(() => void 0);
   let config;
   try {
     config = await api.config(opts.productId, opts.variantId);
@@ -1679,7 +1769,7 @@ ${config.tokens.customCss}`;
   };
   const mode = isCart ? "popup" : host.dataset.mode === "popup" || host.dataset.mode === "embedded" ? host.dataset.mode : config.displayMode === "POPUP" ? "popup" : "embedded";
   if (mode === "popup") {
-    const { renderTrigger } = await import("./trigger-D-7WOTt-.js");
+    const { renderTrigger } = await import("./trigger-CDqRgFE_.js");
     root.innerHTML = "";
     root.classList.add("cod-root-trigger");
     const floating = host.dataset.floating === "true";
@@ -1723,7 +1813,7 @@ function preloadParts(config) {
   if (preloaded) return;
   preloaded = true;
   const go = () => {
-    if (config.addons.length) void import("./addons-D2OXbykH.js").catch(() => void 0);
+    if (config.addons.length) void import("./addons-CtU-sf0O.js").catch(() => void 0);
     if (config.fields.some((f) => f.type === "location")) {
       void import("./map-BOUckXBW.js").catch(() => void 0);
       try {
@@ -1974,7 +2064,21 @@ ${config.tokens.customCss}`;
     pushed = true;
   } catch {
   }
-  const onPop = () => close(true);
+  let exitFlow = null;
+  const attempt = (fromBack = false) => {
+    var _a3;
+    if (!closed && (exitFlow == null ? void 0 : exitFlow.intercept())) {
+      if (fromBack && pushed) {
+        try {
+          history.pushState({ ...(_a3 = history.state) != null ? _a3 : {}, codModal: true }, "");
+        } catch {
+        }
+      }
+      return;
+    }
+    close(fromBack);
+  };
+  const onPop = () => attempt(true);
   if (pushed) window.addEventListener("popstate", onPop);
   let closed = false;
   const close = (fromBack = false) => {
@@ -2002,23 +2106,44 @@ ${config.tokens.customCss}`;
     setTimeout(() => portal.remove(), 250);
   };
   const esc2 = (e) => {
-    if (e.key === "Escape") close();
+    if (e.key === "Escape") attempt();
   };
   overlay.addEventListener("click", (e) => {
-    if (e.target === overlay) close();
+    if (e.target === overlay) attempt();
   });
-  modal.querySelector(".cod-modal-close").addEventListener("click", () => close());
+  modal.querySelector(".cod-modal-close").addEventListener("click", () => attempt());
   document.addEventListener("keydown", esc2);
   const kept = keepKey ? keptForms.get(keepKey) : void 0;
   const formRoot = kept != null ? kept : document.createElement("div");
   if (!kept) formRoot.className = "cod-root";
-  modal.querySelector(".cod-modal-body").appendChild(formRoot);
+  const body = modal.querySelector(".cod-modal-body");
+  body.appendChild(formRoot);
   if (kept) {
     keptForms.delete(keepKey);
     keptRoots.delete(kept);
     (_c = kept.codSync) == null ? void 0 : _c.call(kept);
   } else {
     renderInto(formRoot);
+  }
+  const exitCfg = config.settings.exitIntent;
+  if (exitCfg && (exitCfg.offer.enabled || exitCfg.survey.enabled)) {
+    const layer = document.createElement("div");
+    layer.className = "cod-root cod-exit-layer";
+    layer.hidden = true;
+    body.insertBefore(layer, formRoot);
+    void import("./exit-B0MkAqIn.js").then(({ createExitFlow }) => {
+      if (closed) return;
+      exitFlow = createExitFlow({
+        cfg: exitCfg,
+        layer,
+        formRoot,
+        hooks: () => {
+          const host = formRoot.matches("[data-cod-exit]") ? formRoot : formRoot.querySelector("[data-cod-exit]");
+          return host == null ? void 0 : host.codExit;
+        },
+        close: () => close()
+      });
+    }).catch(() => void 0);
   }
 }
 class FormState {
@@ -2036,6 +2161,8 @@ class FormState {
     __publicField(this, "qtyListeners", []);
     __publicField(this, "location", null);
     __publicField(this, "discountCode", null);
+    /** Aceptó la oferta «Antes de irte»: el servidor pone el descuento (y quita cualquier cupón). */
+    __publicField(this, "exitOffer", false);
     __publicField(this, "acceptedAddons", []);
     __publicField(this, "idempotencyKey");
     /**
@@ -2098,8 +2225,9 @@ class FormState {
     this.qtyFromPage = true;
     this.qtyListeners.forEach((fn) => fn(q));
   }
-  quoteInput(discountCode = this.discountCode) {
+  quoteInput(discountCode = this.discountCode, exitOffer = this.exitOffer) {
     return {
+      ...exitOffer ? { exitOffer: true } : {},
       formId: this.config.formId,
       variantId: this.variantId,
       qty: this.qty,
@@ -2136,6 +2264,21 @@ class FormState {
     this.quoteKey = JSON.stringify(this.quoteInput());
     this.quoteListeners.forEach((fn) => fn(q));
     return q;
+  }
+  /** Totales sin y con la oferta «Antes de irte» (para mostrar «antes / ahora»). */
+  async exitPrices() {
+    const [before, after] = await Promise.all([
+      this.quote ? Promise.resolve(this.quote) : this.quoter(this.quoteInput(this.discountCode, false)).catch(() => null),
+      this.quoter(this.quoteInput(null, true)).catch(() => null)
+    ]);
+    return { before, after };
+  }
+  /** Pone la oferta «Antes de irte» y recotiza al momento. */
+  acceptExitOffer() {
+    this.exitOffer = true;
+    this.discountCode = null;
+    this.quoteKey = "";
+    this.requestQuote();
   }
   visibleFields() {
     return this.config.fields.filter((f) => isVisible(f, this.values));
@@ -2179,7 +2322,8 @@ async function submit(root, config, state) {
     idempotencyKey: state.idempotencyKey,
     variantId: state.variantId,
     qty: state.qty,
-    discountCode: state.discountCode,
+    discountCode: state.exitOffer ? null : state.discountCode,
+    ...state.exitOffer ? { exitOffer: true } : {},
     acceptedAddons: state.acceptedAddons,
     fields: state.values,
     ...state.cart ? { cart: state.cart, cartToken: state.cartToken, cartTotalCents: state.cartTotalCents } : {},

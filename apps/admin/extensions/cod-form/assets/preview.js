@@ -1,5 +1,6 @@
-import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-DTAMdaNs.js";
-import { renderTrigger } from "./trigger-D-7WOTt-.js";
+import { renderExitSurvey, renderExitThanks, renderExitOffer } from "./exit-B0MkAqIn.js";
+import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-DqbNLBXW.js";
+import { renderTrigger } from "./trigger-CDqRgFE_.js";
 let lastFocus = null;
 let lastSelected = null;
 let lastFormKey = "";
@@ -15,7 +16,7 @@ const PREVIEW_CSS = `
 .cod-field.cod-selected::before{content:attr(data-label);position:absolute;top:-9px;right:6px;z-index:2;
   background:#005bd3;color:#fff;font-size:10px;font-weight:600;padding:1px 6px;border-radius:4px}`;
 function renderPreview(host, fields, tokens, opts = {}) {
-  var _a, _b, _c, _d, _e, _f, _g;
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i;
   currentOnSelect = opts.onSelect;
   renderTriggerPreview(host, tokens, !!opts.showTrigger);
   const firstTime = !host.shadowRoot;
@@ -69,15 +70,36 @@ ${PREVIEW_CSS}`;
       btn.className = btn.className.replace(/\bcod-submit-anim-\S+/g, "").trim() + " " + cls;
     }
   }
+  let layer = shadow.querySelector(".cod-exit-layer");
+  if (opts.exit) {
+    if (!layer) {
+      layer = document.createElement("div");
+      layer.className = "cod-root cod-exit-layer";
+      shadow.appendChild(layer);
+    }
+    const exitKey = JSON.stringify([opts.exit, (_f = opts.unitPriceCents) != null ? _f : 0, (_g = opts.shipping) != null ? _g : null]);
+    if (layer.dataset.key !== exitKey) {
+      layer.dataset.key = exitKey;
+      renderExitPreview(layer, opts.exit, opts);
+    }
+    layer.hidden = false;
+    root.style.display = "none";
+  } else {
+    if (layer) {
+      layer.hidden = true;
+      layer.dataset.key = "";
+    }
+    root.style.display = "";
+  }
   if (opts.focus && opts.focus !== lastFocus) {
     const target = root.querySelector(opts.focus === "offers" ? ".cod-offers-slot" : ".cod-addons-slot");
     window.setTimeout(() => target == null ? void 0 : target.scrollIntoView({ block: "center", behavior: "smooth" }), 250);
   }
-  lastFocus = (_f = opts.focus) != null ? _f : null;
-  markSelection(root, fields, (_g = opts.selectedKey) != null ? _g : null);
+  lastFocus = (_h = opts.focus) != null ? _h : null;
+  markSelection(root, fields, (_i = opts.selectedKey) != null ? _i : null);
 }
 function buildForm(root, fields, tokens, opts) {
-  var _a, _b, _c, _d, _e, _f, _g, _h;
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
   const config = {
     formId: "preview",
     formVersionId: "preview",
@@ -132,10 +154,11 @@ function buildForm(root, fields, tokens, opts) {
         ga4ApiSecret: "",
         purchaseEventName: "Purchase"
       },
-      storefront: { autoPlace: true, floating: true, cartButton: true }
+      storefront: { autoPlace: true, floating: true, cartButton: true },
+      exitIntent: (_h = (_g = opts.exit) == null ? void 0 : _g.config) != null ? _h : EXIT_OFF
     },
-    offers: (_g = opts.offers) != null ? _g : [],
-    addons: (_h = opts.addons) != null ? _h : [],
+    offers: (_i = opts.offers) != null ? _i : [],
+    addons: (_j = opts.addons) != null ? _j : [],
     product: { variantId: "preview", title: "Producto de ejemplo", unitPriceCents: opts.unitPriceCents || 189e3, image: null }
   };
   const state = new FormState(config);
@@ -203,6 +226,36 @@ function renderTriggerPreview(host, tokens, show) {
   const slot = document.createElement("div");
   box.appendChild(slot);
   renderTrigger(slot, tokens.trigger, () => void 0);
+}
+const EXIT_OFF = {
+  offer: { enabled: false, title: "", text: "", image: "", kind: "PERCENTAGE", valueBps: 0, valueCents: 0, button: "", decline: "", badge: "" },
+  survey: { enabled: false, title: "", text: "", options: [], allowComment: false, commentPlaceholder: "", button: "", thanks: "" }
+};
+function renderExitPreview(el, exit, opts) {
+  var _a, _b, _c, _d, _e, _f;
+  const noop = () => void 0;
+  if (exit.screen === "survey") {
+    renderExitSurvey(el, exit.config.survey, { send: () => renderExitThanks(el, exit.config.survey), close: noop });
+    return;
+  }
+  if (exit.screen === "thanks") {
+    renderExitThanks(el, exit.config.survey);
+    return;
+  }
+  const o = exit.config.offer;
+  const base = {
+    qty: 1,
+    unitPriceCents: opts.unitPriceCents || 189e3,
+    currency: "DOP",
+    offers: [],
+    defaultShippingCents: (_b = (_a = opts.shipping) == null ? void 0 : _a.defaultShippingCents) != null ? _b : 0,
+    freeShippingOverCents: (_d = (_c = opts.shipping) == null ? void 0 : _c.freeShippingOverCents) != null ? _d : null,
+    codFeeCents: (_f = (_e = opts.shipping) == null ? void 0 : _e.codFeeCents) != null ? _f : 0,
+    addonsCents: 0
+  };
+  const before = quote({ ...base, discount: null });
+  const after = quote({ ...base, discount: { code: "OFERTA-SALIDA", source: "APP", label: "Oferta", kind: o.kind, valueBps: o.valueBps, valueCents: o.valueCents } });
+  renderExitOffer(el, o, { currency: "DOP", productImage: null, before: before.totalCents, after: after.totalCents }, { accept: noop, decline: noop });
 }
 export {
   renderPreview

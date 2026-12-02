@@ -271,6 +271,55 @@ export const LocationConfigSchema = z.object({
 export type LocationConfig = z.infer<typeof LocationConfigSchema>;
 
 /* ─────────────── Ajustes de la tienda ─────────────── */
+/* ─────────────── Antes de irse (al cerrar el formulario sin pedir) ───────────────
+ * Pantalla 1: oferta con descuento («Comprar con descuento» lo aplica solo).
+ * Pantalla 2: «¿Por qué no compraste?» (respuestas que ve la tienda).
+ * Cada una se enciende por separado y sale una sola vez por visita. */
+export const EXIT_OFFER_CODE = 'OFERTA-SALIDA';
+/** Lo que no sea un objeto (dato viejo o roto) se lee como vacío: vale lo de fábrica. */
+const asObject = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+export const ExitIntentSchema = z.preprocess(asObject, z.object({
+  offer: z.preprocess(asObject, z.object({
+    enabled: z.boolean().catch(false).default(false),
+    title: z.string().max(120).catch('¡Espera! Tenemos algo para ti').default('¡Espera! Tenemos algo para ti'),
+    text: z.string().max(400).catch('').default('Termina tu pedido ahora y llévatelo con descuento. Pagas al recibir.'),
+    image: z.string().max(1000).catch('').default(''),
+    /** Qué descuento: porcentaje, monto fijo o envío gratis. */
+    kind: z.enum(['PERCENTAGE', 'FIXED', 'FREE_SHIPPING']).catch('PERCENTAGE').default('PERCENTAGE'),
+    /** 1000 = 10 %. */
+    valueBps: z.number().int().min(0).max(9000).catch(1000).default(1000),
+    valueCents: z.number().int().min(0).catch(20000).default(20000),
+    button: z.string().max(60).catch('Comprar con descuento').default('Comprar con descuento'),
+    decline: z.string().max(60).catch('No, gracias').default('No, gracias'),
+    /** Etiqueta arriba («OFERTA ÚNICA»). Vacía = sin etiqueta. */
+    badge: z.string().max(40).catch('OFERTA ÚNICA').default('OFERTA ÚNICA'),
+  })),
+  survey: z.preprocess(asObject, z.object({
+    enabled: z.boolean().catch(false).default(false),
+    title: z.string().max(120).catch('¿Por qué no compraste?').default('¿Por qué no compraste?'),
+    text: z.string().max(300).catch('').default('Tu respuesta nos ayuda a mejorar. Toca una opción.'),
+    options: z.array(z.string().min(1).max(80)).min(1).max(10)
+      .catch(['Está caro', 'Solo estaba mirando', 'El envío tarda mucho', 'No me convence el producto', 'Lo compro después', 'Otro'])
+      .default(['Está caro', 'Solo estaba mirando', 'El envío tarda mucho', 'No me convence el producto', 'Lo compro después', 'Otro']),
+    allowComment: z.boolean().catch(true).default(true),
+    commentPlaceholder: z.string().max(120).catch('Cuéntanos más (opcional)').default('Cuéntanos más (opcional)'),
+    button: z.string().max(60).catch('Enviar').default('Enviar'),
+    thanks: z.string().max(200).catch('¡Gracias! Nos ayudas a mejorar.').default('¡Gracias! Nos ayudas a mejorar.'),
+  })),
+}));
+export type ExitIntent = z.infer<typeof ExitIntentSchema>;
+
+/** Lo que manda el formulario: vio la oferta, la aceptó o contestó la encuesta. */
+export const ExitEventRequestSchema = z.object({
+  formId: z.string().max(64),
+  sessionId: z.string().max(64),
+  kind: z.enum(['OFFER_SHOWN', 'OFFER_ACCEPTED', 'SURVEY_SHOWN', 'SURVEY_ANSWER']),
+  reason: z.string().max(80).optional(),
+  comment: z.string().max(500).optional(),
+  product: z.string().max(200).optional(),
+});
+export type ExitEventRequest = z.infer<typeof ExitEventRequestSchema>;
+
 export const ShopSettingsSchema = z.object({
   /** Página de gracias del TEMA. Nunca una URL fija en el código. */
   thankYouUrl: z.string().default('/pages/gracias'),
@@ -303,6 +352,8 @@ export const ShopSettingsSchema = z.object({
     /** Cuándo se quitó desde Figui (para no decir «activo» por las visitas de ese día). */
     removedAt: z.string().optional(),
   }).default({}),
+  /** Antes de irse: oferta y encuesta al cerrar el formulario sin pedir. */
+  exitIntent: ExitIntentSchema,
 });
 export type ShopSettings = z.infer<typeof ShopSettingsSchema>;
 
@@ -458,6 +509,8 @@ export const QuoteRequestSchema = z.object({
   qty: z.number().int().min(1).max(50),
   province: z.string().nullable().optional(),
   discountCode: z.string().max(64).nullable().optional(),
+  /** El cliente aceptó la oferta «Antes de irte»: el servidor aplica ESE descuento. */
+  exitOffer: z.boolean().optional(),
   /** IDs de addons aceptados (order bumps / upsells / downsells). */
   addonIds: z.array(z.string()).default([]),
   /** Si viene, se cobra TODO el carrito (variantId/qty se ignoran). */
@@ -494,6 +547,7 @@ export const SubmitRequestSchema = z.object({
   variantId: z.string(),
   qty: z.number().int().min(1).max(50),
   discountCode: z.string().max(64).nullable().optional(),
+  exitOffer: z.boolean().optional(),
   /** Addons aceptados: se convierten en líneas extra del pedido. */
   acceptedAddons: z.array(AcceptedAddonSchema).default([]),
   /** Pedido desde el carrito: todas sus líneas (variantId/qty se ignoran). */

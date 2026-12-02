@@ -48,6 +48,7 @@ const HTML = `<!DOCTYPE html>
         unitPriceCents: e.data.unitPriceCents || 0,
         shipping: e.data.shipping || null,
         focus: e.data.focus || null,
+        exit: e.data.exit || null,
         onSelect: (key) => parent.postMessage({ type: 'cod:select', key }, location.origin),
       });
     } catch (err) {

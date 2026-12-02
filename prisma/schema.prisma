@@ -56,6 +56,7 @@ model Shop {
   blocklist     BlocklistEntry[]
   outbox        OutboxEvent[]
   analytics     AnalyticsDaily[]
+  exitEvents    ExitEvent[]
 
   @@index([shopifyAppId])
 }
@@ -480,4 +481,24 @@ model AnalyticsDaily {
 
   @@unique([shopId, formId, date])
   @@index([shopId, date])
+}
+
+/// «Antes de irse»: el cliente cerró el formulario sin pedir. Se guarda cuando
+/// vio la oferta, cuando la aceptó y lo que contestó en «¿Por qué no compraste?».
+/// Sin datos personales: solo la razón, el comentario y el producto.
+model ExitEvent {
+  id        String   @id @default(cuid())
+  shopId    String
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  formId    String?
+  /// La visita del formulario (la misma clave del pedido): una oferta vista por visita.
+  sessionId String
+  kind      String // OFFER_SHOWN | OFFER_ACCEPTED | SURVEY_SHOWN | SURVEY_ANSWER
+  reason    String?
+  comment   String?
+  product   String?
+  createdAt DateTime @default(now())
+
+  @@unique([sessionId, kind])
+  @@index([shopId, kind, createdAt])
 }

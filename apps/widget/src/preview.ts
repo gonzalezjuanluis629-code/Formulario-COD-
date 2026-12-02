@@ -1,4 +1,5 @@
-import type { Addon, Field, Offer, ThemeTokens, WidgetConfig } from '@cod/contracts';
+import type { Addon, ExitIntent, Field, Offer, ThemeTokens, WidgetConfig } from '@cod/contracts';
+import { renderExitOffer, renderExitSurvey, renderExitThanks } from './ui/exit';
 import { tokensToCss } from './core/theme';
 import { renderForm } from './ui/form';
 import { CSS } from './ui/styles';
@@ -22,6 +23,8 @@ export interface PreviewOptions {
   shipping?: { defaultShippingCents: number; freeShippingOverCents: number | null; codFeeCents: number } | null;
   /** Zona a la que llevar la vista (al editar ofertas o extras). */
   focus?: 'offers' | 'addons' | null;
+  /** «Antes de irte»: muestra esa pantalla en lugar del formulario. */
+  exit?: { screen: 'offer' | 'survey' | 'thanks'; config: ExitIntent } | null;
 }
 
 let lastFocus: string | null = null;
@@ -92,6 +95,22 @@ export function renderPreview(host: HTMLElement, fields: Field[], tokens: ThemeT
     }
   }
 
+  // «Antes de irte»: la pantalla elegida en el panel, con el mismo dibujo que en la tienda.
+  let layer = shadow.querySelector<HTMLElement>('.cod-exit-layer');
+  if (opts.exit) {
+    if (!layer) { layer = document.createElement('div'); layer.className = 'cod-root cod-exit-layer'; shadow.appendChild(layer); }
+    const exitKey = JSON.stringify([opts.exit, opts.unitPriceCents ?? 0, opts.shipping ?? null]);
+    if (layer.dataset.key !== exitKey) {
+      layer.dataset.key = exitKey;
+      renderExitPreview(layer, opts.exit, opts);
+    }
+    layer.hidden = false;
+    root.style.display = 'none';
+  } else {
+    if (layer) { layer.hidden = true; layer.dataset.key = ''; }
+    root.style.display = '';
+  }
+
   // Lleva la vista a las ofertas o a los extras cuando se están editando.
   if (opts.focus && opts.focus !== lastFocus) {
     const target = root.querySelector(opts.focus === 'offers' ? '.cod-offers-slot' : '.cod-addons-slot');
@@ -138,6 +157,7 @@ function buildForm(root: HTMLElement, fields: Field[], tokens: ThemeTokens, opts
         ga4MeasurementId: '', ga4ApiSecret: '', purchaseEventName: 'Purchase',
       },
       storefront: { autoPlace: true, floating: true, cartButton: true },
+      exitIntent: opts.exit?.config ?? EXIT_OFF,
     },
     offers: opts.offers ?? [],
     addons: opts.addons ?? [],
@@ -212,4 +232,27 @@ function renderTriggerPreview(host: HTMLElement, tokens: ThemeTokens, show: bool
   const slot = document.createElement('div');
   box.appendChild(slot);
   renderTrigger(slot, tokens.trigger, () => undefined);
+}
+
+/** Sin «Antes de irte» (la vista previa del formulario normal). */
+const EXIT_OFF: ExitIntent = {
+  offer: { enabled: false, title: '', text: '', image: '', kind: 'PERCENTAGE', valueBps: 0, valueCents: 0, button: '', decline: '', badge: '' },
+  survey: { enabled: false, title: '', text: '', options: [], allowComment: false, commentPlaceholder: '', button: '', thanks: '' },
+};
+
+function renderExitPreview(el: HTMLElement, exit: NonNullable<PreviewOptions['exit']>, opts: PreviewOptions): void {
+  const noop = () => undefined;
+  if (exit.screen === 'survey') { renderExitSurvey(el, exit.config.survey, { send: () => renderExitThanks(el, exit.config.survey), close: noop }); return; }
+  if (exit.screen === 'thanks') { renderExitThanks(el, exit.config.survey); return; }
+  // Precio de ejemplo «antes / ahora» con el mismo cálculo que la tienda.
+  const o = exit.config.offer;
+  const base = {
+    qty: 1, unitPriceCents: opts.unitPriceCents || 189000, currency: 'DOP', offers: [],
+    defaultShippingCents: opts.shipping?.defaultShippingCents ?? 0,
+    freeShippingOverCents: opts.shipping?.freeShippingOverCents ?? null,
+    codFeeCents: opts.shipping?.codFeeCents ?? 0, addonsCents: 0,
+  };
+  const before = quote({ ...base, discount: null });
+  const after = quote({ ...base, discount: { code: 'OFERTA-SALIDA', source: 'APP', label: 'Oferta', kind: o.kind, valueBps: o.valueBps, valueCents: o.valueCents } });
+  renderExitOffer(el, o, { currency: 'DOP', productImage: null, before: before.totalCents, after: after.totalCents }, { accept: noop, decline: noop });
 }

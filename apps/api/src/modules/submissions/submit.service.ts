@@ -124,6 +124,7 @@ export class SubmitService {
       qty: dto.qty,
       province: this.declaredProvince(dto),
       discountCode: dto.discountCode ?? null,
+      exitOffer: dto.exitOffer === true,
       addonIds: dto.acceptedAddons.map((a: { id: string }) => a.id),
       cart: dto.cart?.length ? lines : undefined,
       cartToken: dto.cartToken,

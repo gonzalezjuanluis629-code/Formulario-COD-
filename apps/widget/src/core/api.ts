@@ -58,7 +58,7 @@ export class ApiError extends Error {
 export const api = {
   config: (productId: string, variantId: string) => loadConfig(productId, variantId),
 
-  quote: (body: { formId: string; variantId: string; qty: number; province?: string | null; discountCode?: string | null; addonIds?: string[]; cart?: { variantId: string; qty: number }[]; cartToken?: string; cartTotalCents?: number }) =>
+  quote: (body: { formId: string; variantId: string; qty: number; province?: string | null; discountCode?: string | null; addonIds?: string[]; cart?: { variantId: string; qty: number }[]; cartToken?: string; cartTotalCents?: number; exitOffer?: boolean }) =>
     call<QuoteResponse>('/quote', { method: 'POST', body: JSON.stringify(body) }),
 
   /** La API key de Google no toca jamás el navegador. */
@@ -117,6 +117,14 @@ export const api = {
       }
     } catch { /* cae al fetch */ }
     void fetch(url('/track'), { method: 'POST', headers: { 'Content-Type': DIRECT ? 'text/plain;charset=UTF-8' : 'application/json' }, body, keepalive: true });
+  },
+
+  /** «Antes de irse»: vio/aceptó la oferta, vio/contestó la encuesta. Sin esperar respuesta. */
+  exit: (ev: { formId: string; sessionId: string; kind: 'OFFER_SHOWN' | 'OFFER_ACCEPTED' | 'SURVEY_SHOWN' | 'SURVEY_ANSWER'; reason?: string; comment?: string; product?: string }) => {
+    const body = JSON.stringify(ev);
+    try {
+      void fetch(url('/exit'), { method: 'POST', headers: { 'Content-Type': DIRECT ? 'text/plain;charset=UTF-8' : 'application/json' }, body, keepalive: true }).catch(() => undefined);
+    } catch { /* no bloquea al cliente */ }
   },
 };
 

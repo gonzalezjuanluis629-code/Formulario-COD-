@@ -430,7 +430,18 @@ function openModal(shadow: ShadowRoot | null, config: WidgetConfig, renderInto: 
   // cliente sigue en la página del producto (antes salía de la página).
   let pushed = false;
   try { history.pushState({ ...(history.state ?? {}), codModal: true }, ''); pushed = true; } catch { /* sin historial */ }
-  const onPop = () => close(true);
+  // «Antes de irte»: cada intento de cerrar pregunta primero (oferta y encuesta).
+  let exitFlow: { intercept: () => boolean } | null = null;
+  const attempt = (fromBack = false) => {
+    if (!closed && exitFlow?.intercept()) {
+      // «Atrás» ya quitó la entrada del historial: se vuelve a poner para que
+      // el siguiente «Atrás» siga cerrando la ventana (no la página).
+      if (fromBack && pushed) { try { history.pushState({ ...(history.state ?? {}), codModal: true }, ''); } catch { /* nada */ } }
+      return;
+    }
+    close(fromBack);
+  };
+  const onPop = () => attempt(true);
   if (pushed) window.addEventListener('popstate', onPop);
 
   let closed = false;
@@ -455,21 +466,43 @@ function openModal(shadow: ShadowRoot | null, config: WidgetConfig, renderInto: 
     pausedHosts.forEach((h) => h.removeAttribute('data-cod-paused'));
     setTimeout(() => portal.remove(), 250);
   };
-  const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
-  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
-  modal.querySelector('.cod-modal-close')!.addEventListener('click', () => close());
+  const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') attempt(); };
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) attempt(); });
+  modal.querySelector('.cod-modal-close')!.addEventListener('click', () => attempt());
   document.addEventListener('keydown', esc);
 
   const kept = keepKey ? keptForms.get(keepKey) : undefined;
   const formRoot = kept ?? document.createElement('div');
   if (!kept) formRoot.className = 'cod-root';
-  modal.querySelector<HTMLElement>('.cod-modal-body')!.appendChild(formRoot);
+  const body = modal.querySelector<HTMLElement>('.cod-modal-body')!;
+  body.appendChild(formRoot);
   if (kept) {
     keptForms.delete(keepKey!);
     keptRoots.delete(kept);
     (kept as HTMLElement & { codSync?: () => void }).codSync?.();
   } else {
     renderInto(formRoot);
+  }
+
+  const exitCfg = config.settings.exitIntent;
+  if (exitCfg && (exitCfg.offer.enabled || exitCfg.survey.enabled)) {
+    const layer = document.createElement('div');
+    layer.className = 'cod-root cod-exit-layer';
+    layer.hidden = true;
+    body.insertBefore(layer, formRoot);
+    void import('./ui/exit').then(({ createExitFlow }) => {
+      if (closed) return;
+      exitFlow = createExitFlow({
+        cfg: exitCfg,
+        layer,
+        formRoot,
+        hooks: () => {
+          const host = formRoot.matches('[data-cod-exit]') ? formRoot : formRoot.querySelector<HTMLElement>('[data-cod-exit]');
+          return (host as (HTMLElement & { codExit?: import('./ui/exit').ExitHooks }) | null)?.codExit;
+        },
+        close: () => close(),
+      });
+    }).catch(() => undefined);
   }
 }
 
@@ -479,6 +512,7 @@ export interface QuoteInput {
   cart?: { variantId: string; qty: number }[];
   cartToken?: string;
   cartTotalCents?: number;
+  exitOffer?: boolean;
 }
 
 /** Estado del formulario. Deliberadamente simple: sin framework, sin peso. */
@@ -496,6 +530,8 @@ export class FormState {
   private qtyListeners: ((q: number) => void)[] = [];
   location: SubmitRequest['location'] = null;
   discountCode: string | null = null;
+  /** Aceptó la oferta «Antes de irte»: el servidor pone el descuento (y quita cualquier cupón). */
+  exitOffer = false;
   acceptedAddons: { id: string; variantId: string | null; qty: number }[] = [];
   readonly idempotencyKey: string;
   /**
@@ -562,8 +598,9 @@ export class FormState {
     this.qtyListeners.forEach((fn) => fn(q));
   }
 
-  private quoteInput(discountCode = this.discountCode): QuoteInput {
+  private quoteInput(discountCode = this.discountCode, exitOffer = this.exitOffer): QuoteInput {
     return {
+      ...(exitOffer ? { exitOffer: true } : {}),
       formId: this.config.formId,
       variantId: this.variantId,
       qty: this.qty,
@@ -602,6 +639,23 @@ export class FormState {
     this.quoteKey = JSON.stringify(this.quoteInput());
     this.quoteListeners.forEach((fn) => fn(q));
     return q;
+  }
+
+  /** Totales sin y con la oferta «Antes de irte» (para mostrar «antes / ahora»). */
+  async exitPrices(): Promise<{ before: QuoteResponse | null; after: QuoteResponse | null }> {
+    const [before, after] = await Promise.all([
+      this.quote ? Promise.resolve(this.quote) : this.quoter(this.quoteInput(this.discountCode, false)).catch(() => null),
+      this.quoter(this.quoteInput(null, true)).catch(() => null),
+    ]);
+    return { before, after };
+  }
+
+  /** Pone la oferta «Antes de irte» y recotiza al momento. */
+  acceptExitOffer(): void {
+    this.exitOffer = true;
+    this.discountCode = null;
+    this.quoteKey = '';
+    this.requestQuote();
   }
 
   visibleFields() {
@@ -654,7 +708,8 @@ async function submit(root: HTMLElement, config: WidgetConfig, state: FormState)
     idempotencyKey: state.idempotencyKey,
     variantId: state.variantId,
     qty: state.qty,
-    discountCode: state.discountCode,
+    discountCode: state.exitOffer ? null : state.discountCode,
+    ...(state.exitOffer ? { exitOffer: true } : {}),
     acceptedAddons: state.acceptedAddons,
     fields: state.values,
     ...(state.cart ? { cart: state.cart, cartToken: state.cartToken, cartTotalCents: state.cartTotalCents } : {}),

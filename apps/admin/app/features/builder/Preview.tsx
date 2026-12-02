@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ButtonGroup, Button, InlineStack, Text } from '@shopify/polaris';
 import { DesktopIcon, MobileIcon } from '@shopify/polaris-icons';
 import { isCodDark, useCodDark } from '../../lib/codTheme';
-import type { Addon, Field, Offer, ThemeTokens } from '@cod/contracts';
+import type { Addon, ExitIntent, Field, Offer, ThemeTokens } from '@cod/contracts';
 
 /**
  * Vista previa REAL: el mismo widget de la tienda dentro de un iframe.
@@ -14,7 +14,7 @@ const EMPTY_A: Addon[] = [];
 
 export function Preview({
   fields, tokens, selectedKey = null, onSelect, showTrigger = false, offers = EMPTY_O, addons = EMPTY_A, unitPriceCents = 0,
-  hint = 'Haz clic en un campo de la vista previa para editarlo.', focus = null, shipping = null,
+  hint = 'Haz clic en un campo de la vista previa para editarlo.', focus = null, shipping = null, exit = null,
 }: {
   fields: Field[];
   tokens: ThemeTokens;
@@ -28,12 +28,14 @@ export function Preview({
   focus?: 'offers' | 'addons' | null;
   /** Envío y recargo reales de la tienda, para que el total sea el de verdad. */
   shipping?: { defaultShippingCents: number; freeShippingOverCents: number | null; codFeeCents: number } | null;
+  /** «Antes de irte»: muestra esa pantalla en vez del formulario. */
+  exit?: { screen: 'offer' | 'survey' | 'thanks'; config: ExitIntent } | null;
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const dark = useCodDark();
   const [device, setDevice] = useState<'mobile' | 'desktop'>('mobile');
-  const latest = useRef({ fields, tokens, selectedKey, showTrigger, offers, addons, unitPriceCents, focus, shipping });
-  latest.current = { fields, tokens, selectedKey, showTrigger, offers, addons, unitPriceCents, focus, shipping };
+  const latest = useRef({ fields, tokens, selectedKey, showTrigger, offers, addons, unitPriceCents, focus, shipping, exit });
+  latest.current = { fields, tokens, selectedKey, showTrigger, offers, addons, unitPriceCents, focus, shipping, exit };
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
@@ -53,7 +55,7 @@ export function Preview({
     return () => window.removeEventListener('message', onMessage);
   }, [post]);
 
-  useEffect(() => { post(); }, [dark, fields, tokens, selectedKey, showTrigger, offers, addons, unitPriceCents, focus, shipping, post]);
+  useEffect(() => { post(); }, [dark, fields, tokens, selectedKey, showTrigger, offers, addons, unitPriceCents, focus, shipping, exit, post]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>

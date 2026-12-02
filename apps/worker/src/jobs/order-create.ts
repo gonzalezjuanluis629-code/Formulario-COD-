@@ -140,6 +140,8 @@ async function createOrder(prisma: PrismaClient, log: Logger, submissionId: stri
   const tags = [settings.orderTag];
   if (sub.riskScore >= 50) tags.push('cod-riesgo-alto');
   if (sub.riskFlags.includes('GPS_PROVINCE_MISMATCH')) tags.push('cod-geo-revisar');
+  // Compró con la oferta «Antes de irte» (Figui y Shopify lo muestran).
+  if (totals.appliedDiscount?.code === 'OFERTA-SALIDA') tags.push('Oferta de salida');
 
   const variables = {
     order: {
