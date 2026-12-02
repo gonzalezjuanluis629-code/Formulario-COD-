@@ -69,6 +69,10 @@ export function renderForm(
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
+    // Un aviso viejo del cupón (opcional) no debe quedarse ni llevarse el scroll.
+    root.querySelectorAll<HTMLElement>('.cod-field.cod-invalid').forEach((el) => {
+      if (el.querySelector('.cod-discount')) clearError(el);
+    });
     const errors = state.validate();
 
     if (Object.keys(errors).length) {
@@ -138,7 +142,9 @@ function renderDiscount(f: Field, config: WidgetConfig, state: FormState, onChan
       return;
     }
     const code = input.value.trim();
-    if (!code) { setError(wrap, 'Escribe un código.'); return; }
+    // El cupón es opcional: vacío no es un error (se toca «Aplicar» sin querer
+    // cuando el teclado se cierra y el formulario se mueve).
+    if (!code) return;
     btn.disabled = true;
     btn.classList.add('cod-loading');
     try {
@@ -165,7 +171,15 @@ function renderDiscount(f: Field, config: WidgetConfig, state: FormState, onChan
   };
 
   btn.addEventListener('click', () => void apply());
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void apply(); } });
+  // «Ir» del teclado del celular: con un código lo aplica; vacío hace lo mismo
+  // que en los demás campos (finalizar el pedido), nunca pide un cupón.
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (input.value.trim() || applied) { void apply(); return; }
+    input.blur();
+    wrap.closest('form')?.querySelector<HTMLButtonElement>('.cod-submit')?.click();
+  });
   input.addEventListener('input', () => clearError(wrap));
   return wrap;
 }

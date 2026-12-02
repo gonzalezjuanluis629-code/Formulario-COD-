@@ -965,13 +965,16 @@ function renderForm(root, config, state, handlers) {
   const fields = [...config.fields].sort((a, b) => a.order - b.order);
   for (const f of fields) box.appendChild(renderField(f, config, state, () => update(root, state)));
   if (config.addons.length) {
-    void import("./addons-DwQH53ut.js").then(({ renderAddons }) => {
+    void import("./addons-D2OXbykH.js").then(({ renderAddons }) => {
       renderAddons(root.querySelector(".cod-addons-slot"), config, state, () => update(root, state));
     });
   }
   form.addEventListener("submit", (e) => {
     var _a2;
     e.preventDefault();
+    root.querySelectorAll(".cod-field.cod-invalid").forEach((el) => {
+      if (el.querySelector(".cod-discount")) clearError(el);
+    });
     const errors = state.validate();
     if (Object.keys(errors).length) {
       for (const [key, msg] of Object.entries(errors)) showError(root, key, msg);
@@ -1034,10 +1037,7 @@ function renderDiscount(f, config, state, onChange, wrap) {
       return;
     }
     const code = input.value.trim();
-    if (!code) {
-      setError(wrap, "Escribe un código.");
-      return;
-    }
+    if (!code) return;
     btn.disabled = true;
     btn.classList.add("cod-loading");
     try {
@@ -1062,10 +1062,15 @@ function renderDiscount(f, config, state, onChange, wrap) {
   };
   btn.addEventListener("click", () => void apply());
   input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
+    var _a2, _b;
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    if (input.value.trim() || applied) {
       void apply();
+      return;
     }
+    input.blur();
+    (_b = (_a2 = wrap.closest("form")) == null ? void 0 : _a2.querySelector(".cod-submit")) == null ? void 0 : _b.click();
   });
   input.addEventListener("input", () => clearError(wrap));
   return wrap;
@@ -1235,7 +1240,7 @@ function repaintOffers(root, state) {
   }
   const addonsSlot = root.querySelector(".cod-addons-slot");
   if (addonsSlot && config.addons.length) {
-    void import("./addons-DwQH53ut.js").then(({ renderAddons }) => {
+    void import("./addons-D2OXbykH.js").then(({ renderAddons }) => {
       addonsSlot.innerHTML = "";
       renderAddons(addonsSlot, config, state, () => update(root, state));
     });
@@ -1611,7 +1616,7 @@ async function mount(opts) {
   root.className = "cod-root";
   shadow.appendChild(root);
   root.innerHTML = `<div class="cod-skeleton"><span></span><span></span><span></span></div>`;
-  if (host.dataset.mode !== "embedded") void import("./trigger-ZNOY_-8a.js").catch(() => void 0);
+  if (host.dataset.mode !== "embedded") void import("./trigger-D-7WOTt-.js").catch(() => void 0);
   let config;
   try {
     config = await api.config(opts.productId, opts.variantId);
@@ -1674,7 +1679,7 @@ ${config.tokens.customCss}`;
   };
   const mode = isCart ? "popup" : host.dataset.mode === "popup" || host.dataset.mode === "embedded" ? host.dataset.mode : config.displayMode === "POPUP" ? "popup" : "embedded";
   if (mode === "popup") {
-    const { renderTrigger } = await import("./trigger-ZNOY_-8a.js");
+    const { renderTrigger } = await import("./trigger-D-7WOTt-.js");
     root.innerHTML = "";
     root.classList.add("cod-root-trigger");
     const floating = host.dataset.floating === "true";
@@ -1718,7 +1723,7 @@ function preloadParts(config) {
   if (preloaded) return;
   preloaded = true;
   const go = () => {
-    if (config.addons.length) void import("./addons-DwQH53ut.js").catch(() => void 0);
+    if (config.addons.length) void import("./addons-D2OXbykH.js").catch(() => void 0);
     if (config.fields.some((f) => f.type === "location")) {
       void import("./map-BOUckXBW.js").catch(() => void 0);
       try {
