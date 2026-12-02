@@ -1,4 +1,4 @@
-import type { ExitIntent, ExitGift, QuoteResponse } from '@cod/contracts';
+import type { ExitIntent, ExitGift, ExitColors, QuoteResponse } from '@cod/contracts';
 import { money } from '@cod/pricing';
 
 /**
@@ -16,6 +16,19 @@ type Gift = ExitGift;
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const safeImg = (u: string) => (/^(https:)?\/\//.test(u) ? u : '');
+
+/** Colores propios de la pantalla como variables CSS (vacío = los del diseño). */
+const VAR: Record<keyof ExitColors, string> = {
+  badgeBg: '--cx-badge-bg', badgeText: '--cx-badge-text', title: '--cx-title', text: '--cx-text',
+  accent: '--cx-accent', free: '--cx-free', buttonBg: '--cx-btn-bg', buttonText: '--cx-btn-text',
+};
+function colorStyle(c: ExitColors | undefined): string {
+  if (!c) return '';
+  const css = (Object.keys(VAR) as (keyof ExitColors)[])
+    .filter((k) => /^#[0-9a-fA-F]{6}$/.test(c[k] ?? ''))
+    .map((k) => `${VAR[k]}:${c[k]}`).join(';');
+  return css ? ` style="${css}"` : '';
+}
 
 const svg = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 /** Iconos de los regalos (los mismos del panel). */
@@ -60,8 +73,10 @@ const RADIO = '<span class="cod-gift-radio" aria-hidden="true"><svg viewBox="0 0
 export function renderExitGifts(el: HTMLElement, o: Offer, view: GiftView, on: { choose: (g: Gift) => void; decline: () => void }): { setQuote: (q: GiftView['quote']) => void } {
   const gifts = giftsOn(o);
   let sel: string | null = gifts.find((g) => g.id === view.selected)?.id ?? gifts[0]?.id ?? null;
+  /** Texto del botón; «{regalo}» se cambia por el nombre del regalo marcado. */
+  const ctaText = () => (o.button || 'Quiero mi regalo').replace(/\{regalo\}/gi, gifts.find((g) => g.id === sel)?.name ?? '').trim();
   el.innerHTML = `
-    <div class="cod-exit cod-exit-offer" role="dialog" aria-label="${esc(o.title)}">
+    <div class="cod-exit cod-exit-offer" role="dialog" aria-label="${esc(o.title)}"${colorStyle(o.colors)}>
       ${o.badge ? `<span class="cod-exit-badge">${esc(o.badge)}</span>` : ''}
       <span class="cod-gift-hero" aria-hidden="true">${GIFT_ICONS.gift}</span>
       <h3 class="cod-exit-title">${esc(o.title)}</h3>
@@ -76,13 +91,14 @@ export function renderExitGifts(el: HTMLElement, o: Offer, view: GiftView, on: {
           </button>`;
         }).join('')}
       </div>
-      <button type="button" class="cod-exit-cta">${esc(o.button || 'Quiero mi regalo')}</button>
+      <button type="button" class="cod-exit-cta">${esc(ctaText())}</button>
       <button type="button" class="cod-exit-no">${esc(view.changing ? 'Volver' : (o.decline || 'No, gracias'))}</button>
     </div>`;
   const cards = [...el.querySelectorAll<HTMLButtonElement>('.cod-gift')];
   cards.forEach((b) => b.addEventListener('click', () => {
     sel = b.dataset.id ?? null;
     cards.forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+    el.querySelector('.cod-exit-cta')!.textContent = ctaText();
   }));
   el.querySelector('.cod-exit-cta')!.addEventListener('click', () => {
     const g = gifts.find((x) => x.id === sel);
@@ -104,7 +120,7 @@ export function renderExitGifts(el: HTMLElement, o: Offer, view: GiftView, on: {
 /** Pantalla 2: «¿Por qué no compraste?». */
 export function renderExitSurvey(el: HTMLElement, s: Survey, on: { send: (reason: string, comment: string) => void; close: () => void }): void {
   el.innerHTML = `
-    <div class="cod-exit cod-exit-survey" role="dialog" aria-label="${esc(s.title)}">
+    <div class="cod-exit cod-exit-survey" role="dialog" aria-label="${esc(s.title)}"${colorStyle(s.colors)}>
       <h3 class="cod-exit-title">${esc(s.title)}</h3>
       ${s.text ? `<p class="cod-exit-text">${esc(s.text)}</p>` : ''}
       <div class="cod-exit-opts" role="radiogroup">
@@ -132,7 +148,7 @@ export function renderExitSurvey(el: HTMLElement, s: Survey, on: { send: (reason
 
 /** Gracias, después de contestar. */
 export function renderExitThanks(el: HTMLElement, s: Survey): void {
-  el.innerHTML = `<div class="cod-exit cod-exit-thanks" role="status"><span class="cod-exit-ok">${CHECK_SVG}</span><p class="cod-exit-title">${esc(s.thanks)}</p></div>`;
+  el.innerHTML = `<div class="cod-exit cod-exit-thanks" role="status"${colorStyle(s.colors)}><span class="cod-exit-ok">${CHECK_SVG}</span><p class="cod-exit-title">${esc(s.thanks)}</p></div>`;
 }
 
 /* ── En la tienda: qué pantalla toca y una sola vez por visita ── */

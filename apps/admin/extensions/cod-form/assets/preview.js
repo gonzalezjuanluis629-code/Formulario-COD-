@@ -1,6 +1,6 @@
-import { renderExitSurvey, renderExitThanks, renderExitGifts } from "./exit-JQpCtJa6.js";
-import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-CWkTFuro.js";
-import { renderTrigger } from "./trigger-DujjwAbJ.js";
+import { renderExitSurvey, renderExitThanks, renderExitGifts } from "./exit-Dlp6N7KB.js";
+import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-AKf2rOUN.js";
+import { renderTrigger } from "./trigger-B7qmxYi-.js";
 let lastFocus = null;
 let lastSelected = null;
 let lastFormKey = "";
@@ -228,8 +228,8 @@ function renderTriggerPreview(host, tokens, show) {
   renderTrigger(slot, tokens.trigger, () => void 0);
 }
 const EXIT_OFF = {
-  offer: { enabled: false, title: "", text: "", gifts: [], button: "", decline: "", badge: "" },
-  survey: { enabled: false, title: "", text: "", options: [], allowComment: false, commentPlaceholder: "", button: "", thanks: "" }
+  offer: { enabled: false, title: "", text: "", gifts: [], button: "", decline: "", badge: "", colors: {} },
+  survey: { enabled: false, title: "", text: "", options: [], allowComment: false, commentPlaceholder: "", button: "", thanks: "", colors: {} }
 };
 function renderExitPreview(el, exit, opts) {
   var _a, _b, _c, _d, _e, _f;

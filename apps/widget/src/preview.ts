@@ -236,8 +236,8 @@ function renderTriggerPreview(host: HTMLElement, tokens: ThemeTokens, show: bool
 
 /** Sin «Antes de irte» (la vista previa del formulario normal). */
 const EXIT_OFF: ExitIntent = {
-  offer: { enabled: false, title: '', text: '', gifts: [], button: '', decline: '', badge: '' },
-  survey: { enabled: false, title: '', text: '', options: [], allowComment: false, commentPlaceholder: '', button: '', thanks: '' },
+  offer: { enabled: false, title: '', text: '', gifts: [], button: '', decline: '', badge: '', colors: {} as ExitIntent['offer']['colors'] },
+  survey: { enabled: false, title: '', text: '', options: [], allowComment: false, commentPlaceholder: '', button: '', thanks: '', colors: {} as ExitIntent['survey']['colors'] },
 };
 
 function renderExitPreview(el: HTMLElement, exit: NonNullable<PreviewOptions['exit']>, opts: PreviewOptions): void {

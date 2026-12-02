@@ -973,7 +973,7 @@ function renderForm(root, config, state, handlers) {
   const fields = [...config.fields].sort((a, b) => a.order - b.order);
   for (const f of fields) box.appendChild(renderField(f, config, state, () => update(root, state)));
   if (config.addons.length) {
-    void import("./addons-AMj27On8.js").then(({ renderAddons }) => {
+    void import("./addons-BYZ6QeZs.js").then(({ renderAddons }) => {
       renderAddons(root.querySelector(".cod-addons-slot"), config, state, () => update(root, state));
     });
   }
@@ -1285,7 +1285,7 @@ function repaintOffers(root, state) {
   }
   const addonsSlot = root.querySelector(".cod-addons-slot");
   if (addonsSlot && config.addons.length) {
-    void import("./addons-AMj27On8.js").then(({ renderAddons }) => {
+    void import("./addons-BYZ6QeZs.js").then(({ renderAddons }) => {
       addonsSlot.innerHTML = "";
       renderAddons(addonsSlot, config, state, () => update(root, state));
     });
@@ -1654,10 +1654,10 @@ ${cardAnimationCss("cod-card", '.cod-bump-on,.cod-upsell-on,.cod-offer[aria-chec
 .cod-exit{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;color:var(--cod-text);
   animation:cod-exit-in .32s cubic-bezier(.2,.8,.2,1) both}
 @keyframes cod-exit-in{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
-.cod-exit-badge{display:inline-block;padding:5px 12px;border-radius:999px;background:var(--cod-brand);color:#fff;
+.cod-exit-badge{display:inline-block;padding:5px 12px;border-radius:999px;background:var(--cx-badge-bg,var(--cod-brand));color:var(--cx-badge-text,#fff);
   font-size:11px;font-weight:800;letter-spacing:.08em}
 .cod-gift-hero{display:grid;place-items:center;width:62px;height:62px;border-radius:50%;margin-top:2px;
-  background:color-mix(in srgb,var(--cod-brand) 12%,var(--cod-surface));color:var(--cod-brand);
+  background:color-mix(in srgb,var(--cx-accent,var(--cod-brand)) 12%,var(--cod-surface));color:var(--cx-accent,var(--cod-brand));
   animation:cod-gift-wiggle 2.6s ease-in-out .5s infinite}
 .cod-gift-hero svg{width:32px;height:32px}
 @keyframes cod-gift-wiggle{0%,70%,100%{transform:none}76%{transform:rotate(-10deg) scale(1.06)}84%{transform:rotate(9deg) scale(1.06)}92%{transform:rotate(-4deg)}}
@@ -1666,27 +1666,29 @@ ${cardAnimationCss("cod-card", '.cod-bump-on,.cod-upsell-on,.cod-offer[aria-chec
   border:1.5px solid var(--cod-border);border-radius:calc(var(--cod-radius,12px) + 2px);background:var(--cod-field);color:var(--cod-text);
   font:inherit;cursor:pointer;transition:border-color .15s ease,background .15s ease,box-shadow .15s ease,transform .12s ease}
 .cod-gift:active{transform:scale(.99)}
-.cod-gift[aria-checked="true"]{border-color:var(--cod-brand);background:color-mix(in srgb,var(--cod-brand) 6%,var(--cod-field));
-  box-shadow:0 0 0 3px color-mix(in srgb,var(--cod-brand) 14%,transparent)}
+.cod-gift[aria-checked="true"]{border-color:var(--cx-accent,var(--cod-brand));background:color-mix(in srgb,var(--cx-accent,var(--cod-brand)) 6%,var(--cod-field));
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--cx-accent,var(--cod-brand)) 14%,transparent)}
 .cod-gift-ico{flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:12px;overflow:hidden;
-  background:color-mix(in srgb,var(--cod-brand) 10%,var(--cod-surface));color:var(--cod-brand)}
+  background:color-mix(in srgb,var(--cx-accent,var(--cod-brand)) 10%,var(--cod-surface));color:var(--cx-accent,var(--cod-brand))}
 .cod-gift-ico svg{width:24px;height:24px}
 .cod-gift-ico img{width:100%;height:100%;object-fit:cover}
 .cod-gift-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
 .cod-gift-txt b{font-size:15.5px;font-weight:800;line-height:1.25}
 .cod-gift-txt small{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:13px;color:var(--cod-muted);font-weight:600}
 .cod-gift-worth[hidden]{display:none}
+.cod-gift-txt em{background:var(--cx-free,var(--cod-ok,#16a34a))!important}
 .cod-gift-txt em,.cod-exit-applied em{font-style:normal;font-size:11px;font-weight:900;letter-spacing:.06em;padding:3px 8px;border-radius:999px;
   background:var(--cod-ok,#16a34a);color:#fff}
 .cod-gift-radio{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:2px solid var(--cod-border);
   background:var(--cod-surface);color:transparent;transition:all .15s ease}
 .cod-gift-radio svg{width:14px;height:14px}
-.cod-gift[aria-checked="true"] .cod-gift-radio{border-color:var(--cod-brand);background:var(--cod-brand);color:#fff}
-.cod-exit-title{margin:6px 0 0;font-size:21px;font-weight:800;line-height:1.2;letter-spacing:-.01em}
-.cod-exit-text{margin:0;font-size:14.5px;line-height:1.45;color:var(--cod-muted);max-width:340px}
+.cod-gift[aria-checked="true"] .cod-gift-radio{border-color:var(--cx-accent,var(--cod-brand));background:var(--cx-accent,var(--cod-brand));color:#fff}
+.cod-exit-title{margin:6px 0 0;color:var(--cx-title,inherit);font-size:21px;font-weight:800;line-height:1.2;letter-spacing:-.01em}
+.cod-exit-text{margin:0;font-size:14.5px;line-height:1.45;color:var(--cx-text,var(--cod-muted));max-width:340px}
 .cod-exit-cta{width:100%;height:var(--cod-btn-height,52px);margin-top:6px;border:0;border-radius:var(--cod-btn-radius,12px);
-  background:var(--cod-btn-bg,var(--cod-brand));color:var(--cod-btn-color,#fff);font:inherit;font-size:16.5px;font-weight:800;
+  background:var(--cx-btn-bg,var(--cod-btn-bg,var(--cx-accent,var(--cod-brand))));color:var(--cx-btn-text,var(--cod-btn-color,#fff));font:inherit;font-size:16.5px;font-weight:800;
   cursor:pointer;box-shadow:var(--cod-btn-shadow,0 8px 18px -8px rgba(0,0,0,.45));transition:transform .12s ease,opacity .15s ease}
+.cod-exit[style*="--cx-btn-bg"] .cod-exit-cta{background-image:none}
 .cod-exit-cta:active{transform:scale(.985)}
 .cod-exit-cta:disabled{opacity:.45;cursor:default;box-shadow:none}
 .cod-exit-no{border:0;background:none;color:var(--cod-muted);font:inherit;font-size:14px;font-weight:600;padding:8px 14px;cursor:pointer;
@@ -1695,13 +1697,13 @@ ${cardAnimationCss("cod-card", '.cod-bump-on,.cod-upsell-on,.cod-offer[aria-chec
 .cod-exit-opt{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:10px 14px;text-align:left;
   border:1.5px solid var(--cod-border);border-radius:var(--cod-radius,12px);background:var(--cod-field);color:var(--cod-text);
   font:inherit;font-size:15px;font-weight:600;cursor:pointer;transition:border-color .15s ease,background .15s ease}
-.cod-exit-opt[aria-checked="true"]{border-color:var(--cod-brand);background:color-mix(in srgb,var(--cod-brand) 7%,var(--cod-field))}
+.cod-exit-opt[aria-checked="true"]{border-color:var(--cx-accent,var(--cod-brand));background:color-mix(in srgb,var(--cx-accent,var(--cod-brand)) 7%,var(--cod-field))}
 .cod-exit-dot{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--cod-border);background:var(--cod-surface);
   box-shadow:inset 0 0 0 4px var(--cod-surface);transition:all .15s ease}
-.cod-exit-opt[aria-checked="true"] .cod-exit-dot{border-color:var(--cod-brand);background:var(--cod-brand)}
+.cod-exit-opt[aria-checked="true"] .cod-exit-dot{border-color:var(--cx-accent,var(--cod-brand));background:var(--cx-accent,var(--cod-brand))}
 .cod-exit-comment{width:100%;box-sizing:border-box;min-height:64px;padding:12px 14px;border:1.5px solid var(--cod-border);
   border-radius:var(--cod-radius,12px);background:var(--cod-field);color:var(--cod-text);font:inherit;font-size:16px;resize:vertical}
-.cod-exit-comment:focus{outline:none;border-color:var(--cod-brand)}
+.cod-exit-comment:focus{outline:none;border-color:var(--cx-accent,var(--cod-brand))}
 .cod-exit-thanks{padding:28px 8px}
 .cod-exit-ok{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--cod-ok,#16a34a);color:#fff}
 .cod-exit-ok svg{width:34px;height:34px}
@@ -1725,7 +1727,7 @@ async function mount(opts) {
   root.className = "cod-root";
   shadow.appendChild(root);
   root.innerHTML = `<div class="cod-skeleton"><span></span><span></span><span></span></div>`;
-  if (host.dataset.mode !== "embedded") void import("./trigger-DujjwAbJ.js").catch(() => void 0);
+  if (host.dataset.mode !== "embedded") void import("./trigger-B7qmxYi-.js").catch(() => void 0);
   let config;
   try {
     config = await api.config(opts.productId, opts.variantId);
@@ -1788,7 +1790,7 @@ ${config.tokens.customCss}`;
   };
   const mode = isCart ? "popup" : host.dataset.mode === "popup" || host.dataset.mode === "embedded" ? host.dataset.mode : config.displayMode === "POPUP" ? "popup" : "embedded";
   if (mode === "popup") {
-    const { renderTrigger } = await import("./trigger-DujjwAbJ.js");
+    const { renderTrigger } = await import("./trigger-B7qmxYi-.js");
     root.innerHTML = "";
     root.classList.add("cod-root-trigger");
     const floating = host.dataset.floating === "true";
@@ -1832,7 +1834,7 @@ function preloadParts(config) {
   if (preloaded) return;
   preloaded = true;
   const go = () => {
-    if (config.addons.length) void import("./addons-AMj27On8.js").catch(() => void 0);
+    if (config.addons.length) void import("./addons-BYZ6QeZs.js").catch(() => void 0);
     if (config.fields.some((f) => f.type === "location")) {
       void import("./map-BOUckXBW.js").catch(() => void 0);
       try {
@@ -2150,7 +2152,7 @@ ${config.tokens.customCss}`;
     layer.className = "cod-root cod-exit-layer";
     layer.hidden = true;
     body.insertBefore(layer, formRoot);
-    void import("./exit-JQpCtJa6.js").then(({ createExitFlow }) => {
+    void import("./exit-Dlp6N7KB.js").then(({ createExitFlow }) => {
       if (closed) return;
       exitFlow = createExitFlow({
         cfg: exitCfg,

@@ -1,6 +1,24 @@
-import { m as money } from "./index-CWkTFuro.js";
+import { m as money } from "./index-AKf2rOUN.js";
 const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeImg = (u) => /^(https:)?\/\//.test(u) ? u : "";
+const VAR = {
+  badgeBg: "--cx-badge-bg",
+  badgeText: "--cx-badge-text",
+  title: "--cx-title",
+  text: "--cx-text",
+  accent: "--cx-accent",
+  free: "--cx-free",
+  buttonBg: "--cx-btn-bg",
+  buttonText: "--cx-btn-text"
+};
+function colorStyle(c) {
+  if (!c) return "";
+  const css = Object.keys(VAR).filter((k) => {
+    var _a;
+    return /^#[0-9a-fA-F]{6}$/.test((_a = c[k]) != null ? _a : "");
+  }).map((k) => `${VAR[k]}:${c[k]}`).join(";");
+  return css ? ` style="${css}"` : "";
+}
 const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const GIFT_ICONS = {
   gift: svg('<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/>'),
@@ -27,8 +45,12 @@ function renderExitGifts(el, o, view, on) {
   var _a, _b, _c, _d, _e;
   const gifts = giftsOn(o);
   let sel = (_d = (_c = (_a = gifts.find((g) => g.id === view.selected)) == null ? void 0 : _a.id) != null ? _c : (_b = gifts[0]) == null ? void 0 : _b.id) != null ? _d : null;
+  const ctaText = () => {
+    var _a2, _b2;
+    return (o.button || "Quiero mi regalo").replace(/\{regalo\}/gi, (_b2 = (_a2 = gifts.find((g) => g.id === sel)) == null ? void 0 : _a2.name) != null ? _b2 : "").trim();
+  };
   el.innerHTML = `
-    <div class="cod-exit cod-exit-offer" role="dialog" aria-label="${esc(o.title)}">
+    <div class="cod-exit cod-exit-offer" role="dialog" aria-label="${esc(o.title)}"${colorStyle(o.colors)}>
       ${o.badge ? `<span class="cod-exit-badge">${esc(o.badge)}</span>` : ""}
       <span class="cod-gift-hero" aria-hidden="true">${GIFT_ICONS.gift}</span>
       <h3 class="cod-exit-title">${esc(o.title)}</h3>
@@ -44,7 +66,7 @@ function renderExitGifts(el, o, view, on) {
           </button>`;
   }).join("")}
       </div>
-      <button type="button" class="cod-exit-cta">${esc(o.button || "Quiero mi regalo")}</button>
+      <button type="button" class="cod-exit-cta">${esc(ctaText())}</button>
       <button type="button" class="cod-exit-no">${esc(view.changing ? "Volver" : o.decline || "No, gracias")}</button>
     </div>`;
   const cards = [...el.querySelectorAll(".cod-gift")];
@@ -52,6 +74,7 @@ function renderExitGifts(el, o, view, on) {
     var _a2;
     sel = (_a2 = b.dataset.id) != null ? _a2 : null;
     cards.forEach((x) => x.setAttribute("aria-checked", String(x === b)));
+    el.querySelector(".cod-exit-cta").textContent = ctaText();
   }));
   el.querySelector(".cod-exit-cta").addEventListener("click", () => {
     const g = gifts.find((x) => x.id === sel);
@@ -71,7 +94,7 @@ function renderExitGifts(el, o, view, on) {
 }
 function renderExitSurvey(el, s, on) {
   el.innerHTML = `
-    <div class="cod-exit cod-exit-survey" role="dialog" aria-label="${esc(s.title)}">
+    <div class="cod-exit cod-exit-survey" role="dialog" aria-label="${esc(s.title)}"${colorStyle(s.colors)}>
       <h3 class="cod-exit-title">${esc(s.title)}</h3>
       ${s.text ? `<p class="cod-exit-text">${esc(s.text)}</p>` : ""}
       <div class="cod-exit-opts" role="radiogroup">
@@ -105,7 +128,7 @@ function renderExitSurvey(el, s, on) {
   el.querySelector(".cod-exit-no").addEventListener("click", on.close);
 }
 function renderExitThanks(el, s) {
-  el.innerHTML = `<div class="cod-exit cod-exit-thanks" role="status"><span class="cod-exit-ok">${CHECK_SVG}</span><p class="cod-exit-title">${esc(s.thanks)}</p></div>`;
+  el.innerHTML = `<div class="cod-exit cod-exit-thanks" role="status"${colorStyle(s.colors)}><span class="cod-exit-ok">${CHECK_SVG}</span><p class="cod-exit-title">${esc(s.thanks)}</p></div>`;
 }
 const GIFT_CHANGE_EVENT = "cod-exit-change";
 const memory = /* @__PURE__ */ new Set();

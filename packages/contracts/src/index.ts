@@ -357,6 +357,18 @@ const fromSingleOffer = (v: unknown) => {
   return { enabled: o.enabled, gifts: [first, ...DEFAULT_EXIT_GIFTS.slice(1)] };
 };
 
+/** Color #rrggbb o vacío (= el del diseño del formulario). */
+const exitColor = z.string().regex(/^(#[0-9a-fA-F]{6})?$/).catch('').default('');
+const ExitOfferColorsSchema = z.preprocess(asObject, z.object({
+  badgeBg: exitColor, badgeText: exitColor, title: exitColor, text: exitColor,
+  /** Lo elegido: borde de la tarjeta, círculo e iconos. */
+  accent: exitColor, free: exitColor, buttonBg: exitColor, buttonText: exitColor,
+}));
+const ExitSurveyColorsSchema = z.preprocess(asObject, z.object({
+  title: exitColor, text: exitColor, accent: exitColor, buttonBg: exitColor, buttonText: exitColor,
+}));
+export type ExitColors = Partial<Record<'badgeBg' | 'badgeText' | 'title' | 'text' | 'accent' | 'free' | 'buttonBg' | 'buttonText', string>>;
+
 export const ExitIntentSchema = z.preprocess(asObject, z.object({
   offer: z.preprocess(fromSingleOffer, z.object({
     enabled: z.boolean().catch(false).default(false),
@@ -367,6 +379,7 @@ export const ExitIntentSchema = z.preprocess(asObject, z.object({
     decline: z.string().max(60).catch('No, gracias').default('No, gracias'),
     /** Etiqueta arriba («REGALO GRATIS»). Vacía = sin etiqueta. */
     badge: z.string().max(40).catch('REGALO GRATIS').default('REGALO GRATIS'),
+    colors: ExitOfferColorsSchema,
   })),
   survey: z.preprocess(asObject, z.object({
     enabled: z.boolean().catch(false).default(false),
@@ -379,6 +392,7 @@ export const ExitIntentSchema = z.preprocess(asObject, z.object({
     commentPlaceholder: z.string().max(120).catch('Cuéntanos más (opcional)').default('Cuéntanos más (opcional)'),
     button: z.string().max(60).catch('Enviar').default('Enviar'),
     thanks: z.string().max(200).catch('¡Gracias! Nos ayudas a mejorar.').default('¡Gracias! Nos ayudas a mejorar.'),
+    colors: ExitSurveyColorsSchema,
   })),
 }));
 export type ExitIntent = z.infer<typeof ExitIntentSchema>;

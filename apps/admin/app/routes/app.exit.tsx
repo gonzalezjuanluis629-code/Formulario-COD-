@@ -13,6 +13,7 @@ import { Preview } from '../features/builder/Preview';
 import { DEFAULT_FIELDS } from '../lib/defaults';
 import { SavedToast } from '../components/SavedToast';
 import { pickResources } from '../lib/base';
+import { Color } from '../features/builder/DesignPanel';
 import { GIFT_ICONS } from '../../../widget/src/ui/exit';
 
 /**
@@ -268,9 +269,23 @@ export default function ExitIntentPage() {
                       <TextField label="Etiqueta de arriba" value={x.offer.badge} onChange={(v) => offer({ badge: v })} autoComplete="off" maxLength={30} helpText="Déjala vacía para no mostrarla." />
                       <TextField label="Título" value={x.offer.title} onChange={(v) => offer({ title: v })} autoComplete="off" maxLength={80} />
                       <TextField label="Texto" value={x.offer.text} onChange={(v) => offer({ text: v })} autoComplete="off" multiline={2} maxLength={200} />
-                      <TextField label="Botón" value={x.offer.button} onChange={(v) => offer({ button: v })} autoComplete="off" maxLength={40} />
+                      <TextField label="Botón" value={x.offer.button} onChange={(v) => offer({ button: v })} autoComplete="off" maxLength={60}
+                        helpText={<>Escribe <b>{'{regalo}'}</b> donde quieras el nombre del regalo elegido. Ej.: «Pedir con: {'{regalo}'}».</>}
+                        connectedRight={x.offer.button.toLowerCase().includes('{regalo}') ? undefined
+                          : <Button onClick={() => offer({ button: 'Pedir con: {regalo}' })}>Usar «Pedir con: {'{regalo}'}»</Button>} />
                       <TextField label="Para no aceptar" value={x.offer.decline} onChange={(v) => offer({ decline: v })} autoComplete="off" maxLength={40} />
                     </BlockStack>
+
+                    <ColorSet title="Colores" value={x.offer.colors} onChange={(c) => offer({ colors: c })} items={[
+                      ['badgeBg', 'Fondo de la etiqueta', 'La de arriba («REGALO GRATIS»).'],
+                      ['badgeText', 'Texto de la etiqueta', ''],
+                      ['title', 'Título', ''],
+                      ['text', 'Texto', ''],
+                      ['accent', 'Lo elegido', 'Borde del regalo marcado, su círculo y los iconos.'],
+                      ['free', 'Etiqueta «GRATIS»', ''],
+                      ['buttonBg', 'Fondo del botón', ''],
+                      ['buttonText', 'Texto del botón', ''],
+                    ]} />
 
                     <Banner tone="info">
                       Sale una sola vez por visita y solo si el cliente no ha pedido. Un regalo por pedido. El pedido llega a Shopify con las etiquetas «Oferta de salida» y «Regalo: …».
@@ -320,6 +335,14 @@ export default function ExitIntentPage() {
                       )}
                       <TextField label="Mensaje de gracias" value={x.survey.thanks} onChange={(v) => survey({ thanks: v })} autoComplete="off" maxLength={120} />
                     </BlockStack>
+
+                    <ColorSet title="Colores" value={x.survey.colors} onChange={(c) => survey({ colors: c })} items={[
+                      ['title', 'Pregunta', 'También el mensaje de gracias.'],
+                      ['text', 'Texto', ''],
+                      ['accent', 'Opción elegida', ''],
+                      ['buttonBg', 'Fondo del botón', ''],
+                      ['buttonText', 'Texto del botón', ''],
+                    ]} />
                   </BlockStack>
                 )}
               </div>
@@ -338,7 +361,7 @@ export default function ExitIntentPage() {
                 <div style={{ flex: 1, minHeight: 0 }}>
                   <Preview fields={data.fields} tokens={data.tokens} shipping={data.shipping} exit={pv}
                     hint={tab === 'offer'
-                      ? 'Así salen los regalos en la tienda (con un precio de ejemplo). Los colores son los de tu diseño.'
+                      ? 'Así salen los regalos en la tienda (con un precio de ejemplo). Los colores son los de tu diseño o los que elijas en «Colores».'
                       : 'Así sale la pregunta. Las respuestas llegan a «Resultados».'} />
                 </div>
               </div>
@@ -447,6 +470,31 @@ function GiftCard({ g, i, total, open, onToggle, onChange, onMove, onDelete, onP
         </div>
       )}
     </div>
+  );
+}
+
+/** Colores de una pantalla. Vacío = el color del diseño del formulario. */
+function ColorSet<T extends Record<string, string>>({ title, value, onChange, items }: {
+  title: string; value: T; onChange: (v: T) => void; items: [keyof T & string, string, string][];
+}) {
+  const custom = items.some(([k]) => value[k]);
+  return (
+    <BlockStack gap="300">
+      <InlineStack align="space-between" blockAlign="center">
+        <Text as="h3" variant="headingSm">{title}</Text>
+        {custom && <Button variant="plain" onClick={() => onChange(Object.fromEntries(items.map(([k]) => [k, ''])) as T)}>Usar los de mi diseño</Button>}
+      </InlineStack>
+      <Text as="p" variant="bodySm" tone="subdued">Los que no cambies usan los colores de tu diseño.</Text>
+      {items.map(([k, label, help]) => (
+        <div key={k} className="cx-color">
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <Color label={label} help={value[k] ? help : `${help ? `${help} ` : ''}Del diseño.`} value={value[k] || ''}
+              onChange={(v) => onChange({ ...value, [k]: /^#[0-9a-fA-F]{6}$/.test(v) || v === '' ? v : value[k] } as T)} />
+          </div>
+          {value[k] && <Button variant="tertiary" size="slim" accessibilityLabel={`Quitar color de ${label}`} onClick={() => onChange({ ...value, [k]: '' } as T)}>Quitar</Button>}
+        </div>
+      ))}
+    </BlockStack>
   );
 }
 
@@ -629,6 +677,7 @@ const CSS = `
 .cx-a-top time{color:var(--p-color-text-secondary);font-size:12px;white-space:nowrap}
 .cx-answers p{margin:4px 0 0;font-size:13.5px;color:var(--p-color-text)}
 .cx-answers small{display:block;margin-top:3px;color:var(--p-color-text-secondary);font-size:12px}
+.cx-color{display:flex;align-items:center;gap:6px}
 .cx-gift{border-radius:12px;box-shadow:0 0 0 1px var(--p-color-border-secondary);background:var(--p-color-bg-surface);overflow:hidden}
 .cx-gift-off .cx-gift-main{opacity:.55}
 .cx-gift-head{display:flex;align-items:center;gap:8px;padding:8px 10px 8px 8px}
