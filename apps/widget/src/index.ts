@@ -512,7 +512,7 @@ export interface QuoteInput {
   cart?: { variantId: string; qty: number }[];
   cartToken?: string;
   cartTotalCents?: number;
-  exitOffer?: boolean;
+  exitGift?: string;
 }
 
 /** Estado del formulario. Deliberadamente simple: sin framework, sin peso. */
@@ -530,8 +530,9 @@ export class FormState {
   private qtyListeners: ((q: number) => void)[] = [];
   location: SubmitRequest['location'] = null;
   discountCode: string | null = null;
-  /** Aceptó la oferta «Antes de irte»: el servidor pone el descuento (y quita cualquier cupón). */
-  exitOffer = false;
+  /** Regalo elegido en «Antes de irte» (id). Si es un descuento, reemplaza el cupón. */
+  exitGift: string | null = null;
+  exitGiftIsDiscount = false;
   acceptedAddons: { id: string; variantId: string | null; qty: number }[] = [];
   readonly idempotencyKey: string;
   /**
@@ -598,9 +599,9 @@ export class FormState {
     this.qtyListeners.forEach((fn) => fn(q));
   }
 
-  private quoteInput(discountCode = this.discountCode, exitOffer = this.exitOffer): QuoteInput {
+  private quoteInput(discountCode = this.discountCode): QuoteInput {
     return {
-      ...(exitOffer ? { exitOffer: true } : {}),
+      ...(this.exitGift ? { exitGift: this.exitGift } : {}),
       formId: this.config.formId,
       variantId: this.variantId,
       qty: this.qty,
@@ -641,19 +642,16 @@ export class FormState {
     return q;
   }
 
-  /** Totales sin y con la oferta «Antes de irte» (para mostrar «antes / ahora»). */
-  async exitPrices(): Promise<{ before: QuoteResponse | null; after: QuoteResponse | null }> {
-    const [before, after] = await Promise.all([
-      this.quote ? Promise.resolve(this.quote) : this.quoter(this.quoteInput(this.discountCode, false)).catch(() => null),
-      this.quoter(this.quoteInput(null, true)).catch(() => null),
-    ]);
-    return { before, after };
+  /** Cotización de ahora (para «Valor RD$X» de los regalos). */
+  async currentQuote(): Promise<QuoteResponse | null> {
+    return this.quote ?? this.quoter(this.quoteInput()).catch(() => null);
   }
 
-  /** Pone la oferta «Antes de irte» y recotiza al momento. */
-  acceptExitOffer(): void {
-    this.exitOffer = true;
-    this.discountCode = null;
+  /** Pone el regalo de «Antes de irte» y recotiza al momento. */
+  setExitGift(id: string, isDiscount: boolean): void {
+    this.exitGift = id;
+    this.exitGiftIsDiscount = isDiscount;
+    if (isDiscount) this.discountCode = null; // el regalo reemplaza el cupón
     this.quoteKey = '';
     this.requestQuote();
   }
@@ -708,8 +706,8 @@ async function submit(root: HTMLElement, config: WidgetConfig, state: FormState)
     idempotencyKey: state.idempotencyKey,
     variantId: state.variantId,
     qty: state.qty,
-    discountCode: state.exitOffer ? null : state.discountCode,
-    ...(state.exitOffer ? { exitOffer: true } : {}),
+    discountCode: state.exitGiftIsDiscount ? null : state.discountCode,
+    ...(state.exitGift ? { exitGift: state.exitGift } : {}),
     acceptedAddons: state.acceptedAddons,
     fields: state.values,
     ...(state.cart ? { cart: state.cart, cartToken: state.cartToken, cartTotalCents: state.cartTotalCents } : {}),

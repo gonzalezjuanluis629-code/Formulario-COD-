@@ -1,6 +1,6 @@
-import { renderExitSurvey, renderExitThanks, renderExitOffer } from "./exit-B0MkAqIn.js";
-import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-DqbNLBXW.js";
-import { renderTrigger } from "./trigger-CDqRgFE_.js";
+import { renderExitSurvey, renderExitThanks, renderExitGifts } from "./exit-JQpCtJa6.js";
+import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-CWkTFuro.js";
+import { renderTrigger } from "./trigger-DujjwAbJ.js";
 let lastFocus = null;
 let lastSelected = null;
 let lastFormKey = "";
@@ -228,7 +228,7 @@ function renderTriggerPreview(host, tokens, show) {
   renderTrigger(slot, tokens.trigger, () => void 0);
 }
 const EXIT_OFF = {
-  offer: { enabled: false, title: "", text: "", image: "", kind: "PERCENTAGE", valueBps: 0, valueCents: 0, button: "", decline: "", badge: "" },
+  offer: { enabled: false, title: "", text: "", gifts: [], button: "", decline: "", badge: "" },
   survey: { enabled: false, title: "", text: "", options: [], allowComment: false, commentPlaceholder: "", button: "", thanks: "" }
 };
 function renderExitPreview(el, exit, opts) {
@@ -242,8 +242,7 @@ function renderExitPreview(el, exit, opts) {
     renderExitThanks(el, exit.config.survey);
     return;
   }
-  const o = exit.config.offer;
-  const base = {
+  const q = quote({
     qty: 1,
     unitPriceCents: opts.unitPriceCents || 189e3,
     currency: "DOP",
@@ -251,11 +250,10 @@ function renderExitPreview(el, exit, opts) {
     defaultShippingCents: (_b = (_a = opts.shipping) == null ? void 0 : _a.defaultShippingCents) != null ? _b : 0,
     freeShippingOverCents: (_d = (_c = opts.shipping) == null ? void 0 : _c.freeShippingOverCents) != null ? _d : null,
     codFeeCents: (_f = (_e = opts.shipping) == null ? void 0 : _e.codFeeCents) != null ? _f : 0,
-    addonsCents: 0
-  };
-  const before = quote({ ...base, discount: null });
-  const after = quote({ ...base, discount: { code: "OFERTA-SALIDA", source: "APP", label: "Oferta", kind: o.kind, valueBps: o.valueBps, valueCents: o.valueCents } });
-  renderExitOffer(el, o, { currency: "DOP", productImage: null, before: before.totalCents, after: after.totalCents }, { accept: noop, decline: noop });
+    addonsCents: 0,
+    discount: null
+  });
+  renderExitGifts(el, exit.config.offer, { currency: "DOP", quote: q }, { choose: noop, decline: noop });
 }
 export {
   renderPreview

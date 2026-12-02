@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { QuoteRequest, QuoteResponse, Offer, CartLine } from '@cod/contracts';
-import { ShopSettingsSchema, OfferSchema, provinceAllows, EXIT_OFFER_CODE, type ShopSettings } from '@cod/contracts';
+import { ShopSettingsSchema, OfferSchema, provinceAllows, EXIT_OFFER_CODE, exitGiftUsable, type ShopSettings, type ExitGift } from '@cod/contracts';
 import type { ValidatedDiscount } from '@cod/pricing';
 import { quote as runPricing, offerDiscount } from '@cod/pricing';
 import { PageOffersService } from '../page-offers/page-offers.service';
@@ -92,10 +92,12 @@ export class QuoteService {
       }
     }
 
-    // Oferta «Antes de irte» aceptada: vale ESE descuento (el de la tienda, no el
-    // que diga el navegador) y reemplaza cualquier cupón escrito.
-    const exit = dto.exitOffer ? exitDiscount(settings) : null;
-    let discount = exit ?? await this.discounts.validate(ctx, dto.discountCode ?? null);
+    // Regalo «Antes de irte»: se busca por su id en los ajustes de la tienda (lo
+    // que diga el navegador no vale). Si es un descuento, reemplaza el cupón
+    // escrito; si es un producto o un beneficio, entra a RD$0 y el cupón sigue.
+    const gift = dto.exitGift ? findExitGift(settings, dto.exitGift) : null;
+    const giftDiscount = gift ? exitGiftDiscount(gift) : null;
+    let discount = giftDiscount ?? await this.discounts.validate(ctx, dto.discountCode ?? null);
     let discountBaseCents: number | null = null;
     if (discount?.productIds?.length) {
       const ids = new Set(discount.productIds);
@@ -127,6 +129,7 @@ export class QuoteService {
       lineOffers,
       addonsCents,
     });
+    if (gift) quote.exitGift = { id: gift.id, name: gift.name, type: gift.type, ...(gift.tag ? { tag: gift.tag } : {}) };
     return { quote, lines, cartVerified };
   }
 
@@ -240,11 +243,19 @@ function mergeLines(cart: CartLine[]): CartLine[] {
 }
 
 /** El descuento de la oferta «Antes de irte», si la tienda la tiene encendida. */
-export function exitDiscount(settings: ShopSettings): ValidatedDiscount | null {
+/** El regalo con ese id, si está encendido y la pantalla también. */
+export function findExitGift(settings: ShopSettings, id: string): ExitGift | null {
   const o = settings.exitIntent.offer;
   if (!o.enabled) return null;
-  const label = 'Oferta antes de irte';
-  if (o.kind === 'FREE_SHIPPING') return { code: EXIT_OFFER_CODE, source: 'APP', label, kind: 'FREE_SHIPPING' };
-  if (o.kind === 'FIXED') return o.valueCents > 0 ? { code: EXIT_OFFER_CODE, source: 'APP', label, kind: 'FIXED', valueCents: o.valueCents } : null;
-  return o.valueBps > 0 ? { code: EXIT_OFFER_CODE, source: 'APP', label, kind: 'PERCENTAGE', valueBps: o.valueBps } : null;
+  const g = o.gifts.find((x) => x.id === id);
+  return g && exitGiftUsable(g) ? g : null;
+}
+
+/** Regalo que es descuento → descuento de la app (código OFERTA-SALIDA). */
+export function exitGiftDiscount(g: ExitGift): ValidatedDiscount | null {
+  const label = `Regalo: ${g.name}`;
+  if (g.type === 'FREE_SHIPPING') return { code: EXIT_OFFER_CODE, source: 'APP', label, kind: 'FREE_SHIPPING' };
+  if (g.type === 'FIXED') return g.valueCents > 0 ? { code: EXIT_OFFER_CODE, source: 'APP', label, kind: 'FIXED', valueCents: g.valueCents } : null;
+  if (g.type === 'PERCENT') return g.valueBps > 0 ? { code: EXIT_OFFER_CODE, source: 'APP', label, kind: 'PERCENTAGE', valueBps: g.valueBps } : null;
+  return null;
 }

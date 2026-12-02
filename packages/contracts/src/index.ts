@@ -272,27 +272,101 @@ export type LocationConfig = z.infer<typeof LocationConfigSchema>;
 
 /* ─────────────── Ajustes de la tienda ─────────────── */
 /* ─────────────── Antes de irse (al cerrar el formulario sin pedir) ───────────────
- * Pantalla 1: oferta con descuento («Comprar con descuento» lo aplica solo).
+ * Pantalla 1: «Elige un regalo». El cliente escoge UNO y vuelve al formulario
+ *   con el regalo puesto (el servidor lo valida y lo cobra a RD$0).
  * Pantalla 2: «¿Por qué no compraste?» (respuestas que ve la tienda).
  * Cada una se enciende por separado y sale una sola vez por visita. */
 export const EXIT_OFFER_CODE = 'OFERTA-SALIDA';
 /** Lo que no sea un objeto (dato viejo o roto) se lee como vacío: vale lo de fábrica. */
 const asObject = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+
+export const EXIT_GIFT_ICONS = ['gift', 'percent', 'truck', 'bolt', 'shield', 'star', 'heart', 'clock'] as const;
+/**
+ * Un regalo:
+ *  - PERCENT / FIXED: descuento (reemplaza el cupón escrito).
+ *  - FREE_SHIPPING: envío gratis.
+ *  - PRODUCT: un producto de la tienda que se suma al pedido a RD$0.
+ *  - PERK: un beneficio sin producto («Envío express», «Protección de envío»):
+ *    línea a RD$0 en el pedido + etiqueta.
+ */
+export const ExitGiftSchema = z.object({
+  id: z.string().min(1).max(40).regex(/^[A-Za-z0-9_-]+$/),
+  enabled: z.boolean().catch(true).default(true),
+  type: z.enum(['PERCENT', 'FIXED', 'FREE_SHIPPING', 'PRODUCT', 'PERK']),
+  name: z.string().trim().min(1).max(60),
+  /** Lo que «vale» (se muestra «Valor RD$X»). 0 = no se muestra. En % y envío se calcula solo. */
+  worthCents: z.number().int().min(0).max(100_000_000).catch(0).default(0),
+  /** 1000 = 10 %. */
+  valueBps: z.number().int().min(0).max(9000).catch(1000).default(1000),
+  valueCents: z.number().int().min(0).max(100_000_000).catch(0).default(0),
+  icon: z.enum(EXIT_GIFT_ICONS).catch('gift').default('gift'),
+  image: z.string().max(1000).catch('').default(''),
+  /** Solo PRODUCT: la variante que se regala. */
+  variantId: z.string().max(80).catch('').default(''),
+  productTitle: z.string().max(200).catch('').default(''),
+  /** Solo PERK: etiqueta extra en Shopify («Express»). Vacía = solo «Regalo: …». */
+  tag: z.string().max(40).catch('').default(''),
+});
+export type ExitGift = z.infer<typeof ExitGiftSchema>;
+
+export const DEFAULT_EXIT_GIFTS: ExitGift[] = [
+  { id: 'descuento', enabled: true, type: 'PERCENT', name: '10% de descuento', worthCents: 0, valueBps: 1000, valueCents: 0, icon: 'percent', image: '', variantId: '', productTitle: '', tag: '' },
+  { id: 'express', enabled: true, type: 'PERK', name: 'Envío express gratis', worthCents: 25000, valueBps: 0, valueCents: 0, icon: 'bolt', image: '', variantId: '', productTitle: '', tag: 'Express' },
+  { id: 'proteccion', enabled: true, type: 'PERK', name: 'Protección de envío', worthCents: 19900, valueBps: 0, valueCents: 0, icon: 'shield', image: '', variantId: '', productTitle: '', tag: 'Protección de envío' },
+];
+export const MAX_EXIT_GIFTS = 4;
+
+/** Los regalos guardados: los rotos se saltan; si nunca se configuró, los de fábrica. */
+const giftList = (v: unknown): ExitGift[] => {
+  if (!Array.isArray(v)) return DEFAULT_EXIT_GIFTS.map((g) => ({ ...g }));
+  const out: ExitGift[] = [];
+  const ids = new Set<string>();
+  for (const g of v) {
+    const r = ExitGiftSchema.safeParse(g);
+    if (!r.success || ids.has(r.data.id)) continue;
+    if (r.data.type === 'PRODUCT' && !r.data.variantId) continue;
+    ids.add(r.data.id);
+    out.push(r.data);
+    if (out.length >= MAX_EXIT_GIFTS) break;
+  }
+  return out;
+};
+
+/** ¿El regalo sirve? (encendido y con algo que dar). */
+export function exitGiftUsable(g: ExitGift): boolean {
+  if (!g.enabled) return false;
+  if (g.type === 'PERCENT') return g.valueBps > 0;
+  if (g.type === 'FIXED') return g.valueCents > 0;
+  if (g.type === 'PRODUCT') return !!g.variantId;
+  return true;
+}
+
+/**
+ * Ajustes guardados con la versión de una sola oferta (sin `gifts`): su
+ * descuento pasa a ser el primer regalo y los textos vuelven a los de «Elige un regalo».
+ */
+const fromSingleOffer = (v: unknown) => {
+  const o = asObject(v) as Record<string, unknown>;
+  if ('gifts' in o || !('kind' in o)) return o;
+  const kind = o.kind;
+  const first: Partial<ExitGift> = kind === 'FREE_SHIPPING'
+    ? { id: 'descuento', type: 'FREE_SHIPPING', name: 'Envío gratis', icon: 'truck' }
+    : kind === 'FIXED'
+      ? { id: 'descuento', type: 'FIXED', name: `RD$${Math.round(Number(o.valueCents) / 100) || 200} de descuento`, valueCents: Number(o.valueCents) || 20000, icon: 'percent' }
+      : { id: 'descuento', type: 'PERCENT', name: `${Math.round(Number(o.valueBps) / 100) || 10}% de descuento`, valueBps: Number(o.valueBps) || 1000, icon: 'percent' };
+  return { enabled: o.enabled, gifts: [first, ...DEFAULT_EXIT_GIFTS.slice(1)] };
+};
+
 export const ExitIntentSchema = z.preprocess(asObject, z.object({
-  offer: z.preprocess(asObject, z.object({
+  offer: z.preprocess(fromSingleOffer, z.object({
     enabled: z.boolean().catch(false).default(false),
-    title: z.string().max(120).catch('¡Espera! Tenemos algo para ti').default('¡Espera! Tenemos algo para ti'),
-    text: z.string().max(400).catch('').default('Termina tu pedido ahora y llévatelo con descuento. Pagas al recibir.'),
-    image: z.string().max(1000).catch('').default(''),
-    /** Qué descuento: porcentaje, monto fijo o envío gratis. */
-    kind: z.enum(['PERCENTAGE', 'FIXED', 'FREE_SHIPPING']).catch('PERCENTAGE').default('PERCENTAGE'),
-    /** 1000 = 10 %. */
-    valueBps: z.number().int().min(0).max(9000).catch(1000).default(1000),
-    valueCents: z.number().int().min(0).catch(20000).default(20000),
-    button: z.string().max(60).catch('Comprar con descuento').default('Comprar con descuento'),
+    title: z.string().max(120).catch('¡Sabemos que lo necesitas!').default('¡Sabemos que lo necesitas!'),
+    text: z.string().max(400).catch('').default('Por eso, elige un regalo:'),
+    gifts: z.unknown().transform(giftList),
+    button: z.string().max(60).catch('Quiero mi regalo').default('Quiero mi regalo'),
     decline: z.string().max(60).catch('No, gracias').default('No, gracias'),
-    /** Etiqueta arriba («OFERTA ÚNICA»). Vacía = sin etiqueta. */
-    badge: z.string().max(40).catch('OFERTA ÚNICA').default('OFERTA ÚNICA'),
+    /** Etiqueta arriba («REGALO GRATIS»). Vacía = sin etiqueta. */
+    badge: z.string().max(40).catch('REGALO GRATIS').default('REGALO GRATIS'),
   })),
   survey: z.preprocess(asObject, z.object({
     enabled: z.boolean().catch(false).default(false),
@@ -314,6 +388,8 @@ export const ExitEventRequestSchema = z.object({
   formId: z.string().max(64),
   sessionId: z.string().max(64),
   kind: z.enum(['OFFER_SHOWN', 'OFFER_ACCEPTED', 'SURVEY_SHOWN', 'SURVEY_ANSWER']),
+  /** OFFER_ACCEPTED: el regalo que eligió. */
+  gift: z.string().max(40).optional(),
   reason: z.string().max(80).optional(),
   comment: z.string().max(500).optional(),
   product: z.string().max(200).optional(),
@@ -509,8 +585,8 @@ export const QuoteRequestSchema = z.object({
   qty: z.number().int().min(1).max(50),
   province: z.string().nullable().optional(),
   discountCode: z.string().max(64).nullable().optional(),
-  /** El cliente aceptó la oferta «Antes de irte»: el servidor aplica ESE descuento. */
-  exitOffer: z.boolean().optional(),
+  /** Regalo elegido en «Antes de irte» (su id): el servidor lo busca en los ajustes. */
+  exitGift: z.string().max(40).optional(),
   /** IDs de addons aceptados (order bumps / upsells / downsells). */
   addonIds: z.array(z.string()).default([]),
   /** Si viene, se cobra TODO el carrito (variantId/qty se ignoran). */
@@ -536,6 +612,14 @@ export const QuoteResponseSchema = z.object({
     source: z.enum(['SHOPIFY', 'APP']),
     label: z.string(),
   }).nullable(),
+  /** Regalo de «Antes de irte» que entró (validado por el servidor). */
+  exitGift: z.object({
+    id: z.string(),
+    name: z.string(),
+    type: z.enum(['PERCENT', 'FIXED', 'FREE_SHIPPING', 'PRODUCT', 'PERK']),
+    /** Etiqueta extra para Shopify («Express»). */
+    tag: z.string().optional(),
+  }).nullable().optional(),
 });
 export type QuoteResponse = z.infer<typeof QuoteResponseSchema>;
 
@@ -547,7 +631,7 @@ export const SubmitRequestSchema = z.object({
   variantId: z.string(),
   qty: z.number().int().min(1).max(50),
   discountCode: z.string().max(64).nullable().optional(),
-  exitOffer: z.boolean().optional(),
+  exitGift: z.string().max(40).optional(),
   /** Addons aceptados: se convierten en líneas extra del pedido. */
   acceptedAddons: z.array(AcceptedAddonSchema).default([]),
   /** Pedido desde el carrito: todas sus líneas (variantId/qty se ignoran). */

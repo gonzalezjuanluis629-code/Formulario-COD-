@@ -1,5 +1,5 @@
 import type { Addon, ExitIntent, Field, Offer, ThemeTokens, WidgetConfig } from '@cod/contracts';
-import { renderExitOffer, renderExitSurvey, renderExitThanks } from './ui/exit';
+import { renderExitGifts, renderExitSurvey, renderExitThanks } from './ui/exit';
 import { tokensToCss } from './core/theme';
 import { renderForm } from './ui/form';
 import { CSS } from './ui/styles';
@@ -236,7 +236,7 @@ function renderTriggerPreview(host: HTMLElement, tokens: ThemeTokens, show: bool
 
 /** Sin «Antes de irte» (la vista previa del formulario normal). */
 const EXIT_OFF: ExitIntent = {
-  offer: { enabled: false, title: '', text: '', image: '', kind: 'PERCENTAGE', valueBps: 0, valueCents: 0, button: '', decline: '', badge: '' },
+  offer: { enabled: false, title: '', text: '', gifts: [], button: '', decline: '', badge: '' },
   survey: { enabled: false, title: '', text: '', options: [], allowComment: false, commentPlaceholder: '', button: '', thanks: '' },
 };
 
@@ -244,15 +244,12 @@ function renderExitPreview(el: HTMLElement, exit: NonNullable<PreviewOptions['ex
   const noop = () => undefined;
   if (exit.screen === 'survey') { renderExitSurvey(el, exit.config.survey, { send: () => renderExitThanks(el, exit.config.survey), close: noop }); return; }
   if (exit.screen === 'thanks') { renderExitThanks(el, exit.config.survey); return; }
-  // Precio de ejemplo «antes / ahora» con el mismo cálculo que la tienda.
-  const o = exit.config.offer;
-  const base = {
+  // «Valor RD$X» con un pedido de ejemplo y el mismo cálculo que la tienda.
+  const q = quote({
     qty: 1, unitPriceCents: opts.unitPriceCents || 189000, currency: 'DOP', offers: [],
     defaultShippingCents: opts.shipping?.defaultShippingCents ?? 0,
     freeShippingOverCents: opts.shipping?.freeShippingOverCents ?? null,
-    codFeeCents: opts.shipping?.codFeeCents ?? 0, addonsCents: 0,
-  };
-  const before = quote({ ...base, discount: null });
-  const after = quote({ ...base, discount: { code: 'OFERTA-SALIDA', source: 'APP', label: 'Oferta', kind: o.kind, valueBps: o.valueBps, valueCents: o.valueCents } });
-  renderExitOffer(el, o, { currency: 'DOP', productImage: null, before: before.totalCents, after: after.totalCents }, { accept: noop, decline: noop });
+    codFeeCents: opts.shipping?.codFeeCents ?? 0, addonsCents: 0, discount: null,
+  });
+  renderExitGifts(el, exit.config.offer, { currency: 'DOP', quote: q }, { choose: noop, decline: noop });
 }

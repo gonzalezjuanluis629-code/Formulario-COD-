@@ -1,42 +1,73 @@
-import { m as money } from "./index-DqbNLBXW.js";
+import { m as money } from "./index-CWkTFuro.js";
 const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeImg = (u) => /^(https:)?\/\//.test(u) ? u : "";
-function exitDiscountText(o, currency) {
-  if (o.kind === "FREE_SHIPPING") return { big: "Envío", small: "GRATIS" };
-  if (o.kind === "FIXED") return { big: money(o.valueCents, currency).replace(/\.00$/, ""), small: "DE DESCUENTO" };
-  return { big: `${Math.round(o.valueBps / 100)}%`, small: "DE DESCUENTO" };
+const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const GIFT_ICONS = {
+  gift: svg('<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/>'),
+  percent: svg('<path d="M19 5 5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>'),
+  truck: svg('<path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>'),
+  bolt: svg('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'),
+  shield: svg('<path d="M12 3 4 6v6c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>'),
+  star: svg('<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>'),
+  heart: svg('<path d="M12 20s-7-4.4-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.6-9 9-9 9z"/>'),
+  clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')
+};
+function giftsOn(o) {
+  return o.gifts.filter((g) => g.enabled && (g.type === "PERCENT" ? g.valueBps > 0 : g.type === "FIXED" ? g.valueCents > 0 : g.type === "PRODUCT" ? !!g.variantId : true));
+}
+function giftWorth(g, q) {
+  if (g.type === "PERCENT") return q ? Math.round(Math.max(0, q.subtotalCents - q.discountCents) * g.valueBps / 1e4) || null : null;
+  if (g.type === "FIXED") return g.valueCents || null;
+  if (g.type === "FREE_SHIPPING") return q && q.shippingCents > 0 ? q.shippingCents : g.worthCents || null;
+  return g.worthCents || null;
 }
 const CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-function renderExitOffer(el, o, view, on) {
-  var _a, _b, _c;
-  const d = exitDiscountText(o, view.currency);
-  const img = safeImg(o.image) || safeImg((_a = view.productImage) != null ? _a : "");
+const RADIO = '<span class="cod-gift-radio" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>';
+function renderExitGifts(el, o, view, on) {
+  var _a, _b, _c, _d, _e;
+  const gifts = giftsOn(o);
+  let sel = (_d = (_c = (_a = gifts.find((g) => g.id === view.selected)) == null ? void 0 : _a.id) != null ? _c : (_b = gifts[0]) == null ? void 0 : _b.id) != null ? _d : null;
   el.innerHTML = `
     <div class="cod-exit cod-exit-offer" role="dialog" aria-label="${esc(o.title)}">
       ${o.badge ? `<span class="cod-exit-badge">${esc(o.badge)}</span>` : ""}
-      <div class="cod-exit-hero">
-        ${img ? `<span class="cod-exit-art"><img class="cod-exit-img" src="${esc(img)}" alt="" loading="eager"><span class="cod-exit-ticket"><b>${esc(d.big)}</b><small>${esc(d.small)}</small></span></span>` : `<span class="cod-exit-ticket cod-exit-solo"><b>${esc(d.big)}</b><small>${esc(d.small)}</small></span>`}
-      </div>
+      <span class="cod-gift-hero" aria-hidden="true">${GIFT_ICONS.gift}</span>
       <h3 class="cod-exit-title">${esc(o.title)}</h3>
       ${o.text ? `<p class="cod-exit-text">${esc(o.text)}</p>` : ""}
-      <div class="cod-exit-prices" hidden><s></s><b></b></div>
-      <button type="button" class="cod-exit-cta">${esc(o.button || "Comprar con descuento")}</button>
-      <button type="button" class="cod-exit-no">${esc(o.decline || "No, gracias")}</button>
+      <div class="cod-gifts" role="radiogroup" aria-label="${esc(o.text || "Elige un regalo")}">
+        ${gifts.map((g) => {
+    var _a2;
+    const img = safeImg(g.image);
+    return `<button type="button" class="cod-gift" role="radio" aria-checked="${g.id === sel}" data-id="${esc(g.id)}">
+            <span class="cod-gift-ico">${img ? `<img src="${esc(img)}" alt="" loading="eager">` : (_a2 = GIFT_ICONS[g.icon]) != null ? _a2 : GIFT_ICONS.gift}</span>
+            <span class="cod-gift-txt"><b>${esc(g.name)}</b><small><span class="cod-gift-worth"></span><em>GRATIS</em></small></span>
+            ${RADIO}
+          </button>`;
+  }).join("")}
+      </div>
+      <button type="button" class="cod-exit-cta">${esc(o.button || "Quiero mi regalo")}</button>
+      <button type="button" class="cod-exit-no">${esc(view.changing ? "Volver" : o.decline || "No, gracias")}</button>
     </div>`;
-  el.querySelector(".cod-exit-cta").addEventListener("click", on.accept);
+  const cards = [...el.querySelectorAll(".cod-gift")];
+  cards.forEach((b) => b.addEventListener("click", () => {
+    var _a2;
+    sel = (_a2 = b.dataset.id) != null ? _a2 : null;
+    cards.forEach((x) => x.setAttribute("aria-checked", String(x === b)));
+  }));
+  el.querySelector(".cod-exit-cta").addEventListener("click", () => {
+    const g = gifts.find((x) => x.id === sel);
+    if (g) on.choose(g);
+  });
   el.querySelector(".cod-exit-no").addEventListener("click", on.decline);
-  const prices = el.querySelector(".cod-exit-prices");
-  const setPrices = (before, after) => {
-    if (before == null || after == null || after >= before) {
-      prices.hidden = true;
-      return;
-    }
-    prices.querySelector("s").textContent = money(before, view.currency);
-    prices.querySelector("b").textContent = money(after, view.currency);
-    prices.hidden = false;
+  const setQuote = (q) => {
+    cards.forEach((b, i) => {
+      const w = giftWorth(gifts[i], q != null ? q : null);
+      const span = b.querySelector(".cod-gift-worth");
+      span.textContent = w ? `Valor ${money(w, view.currency).replace(/\.00$/, "")}` : "";
+      span.hidden = !w;
+    });
   };
-  setPrices((_b = view.before) != null ? _b : null, (_c = view.after) != null ? _c : null);
-  return { setPrices };
+  setQuote((_e = view.quote) != null ? _e : null);
+  return { setQuote };
 }
 function renderExitSurvey(el, s, on) {
   el.innerHTML = `
@@ -76,6 +107,7 @@ function renderExitSurvey(el, s, on) {
 function renderExitThanks(el, s) {
   el.innerHTML = `<div class="cod-exit cod-exit-thanks" role="status"><span class="cod-exit-ok">${CHECK_SVG}</span><p class="cod-exit-title">${esc(s.thanks)}</p></div>`;
 }
+const GIFT_CHANGE_EVENT = "cod-exit-change";
 const memory = /* @__PURE__ */ new Set();
 function seen(kind) {
   if (memory.has(kind)) return true;
@@ -93,12 +125,11 @@ function markSeen(kind) {
   }
 }
 function offerOn(o) {
-  return o.enabled && (o.kind === "FREE_SHIPPING" || (o.kind === "FIXED" ? o.valueCents > 0 : o.valueBps > 0));
+  return o.enabled && giftsOn(o).length > 0;
 }
 function createExitFlow(opts) {
   const { cfg, layer, formRoot } = opts;
   let current = null;
-  let accepted = false;
   const hide = () => {
     current = null;
     layer.hidden = true;
@@ -128,33 +159,45 @@ function createExitFlow(opts) {
     });
     show();
   };
-  const showOffer = (h) => {
-    current = "offer";
-    markSeen("offer");
-    h.track("OFFER_SHOWN");
-    const view = renderExitOffer(layer, cfg.offer, { currency: h.currency, productImage: h.productImage }, {
-      accept: () => {
-        accepted = true;
-        h.track("OFFER_ACCEPTED");
-        h.accept();
+  const showGifts = (h, changing) => {
+    current = changing ? "change" : "offer";
+    if (!changing) {
+      markSeen("offer");
+      h.track("OFFER_SHOWN");
+    }
+    const view = renderExitGifts(layer, cfg.offer, { currency: h.currency, selected: h.current(), changing }, {
+      choose: (g) => {
+        h.track("OFFER_ACCEPTED", { gift: g.id });
+        h.accept(g);
         hide();
       },
       decline: () => {
+        if (changing) {
+          hide();
+          return;
+        }
         if (surveyNext()) showSurvey(h);
         else opts.close();
       }
     });
     show();
-    h.prices().then(({ before, after }) => {
-      var _a, _b;
-      if (current === "offer") view.setPrices((_a = before == null ? void 0 : before.totalCents) != null ? _a : null, (_b = after == null ? void 0 : after.totalCents) != null ? _b : null);
+    h.quote().then((q) => {
+      if (current === "offer" || current === "change") view.setQuote(q);
     }).catch(() => void 0);
   };
+  formRoot.addEventListener(GIFT_CHANGE_EVENT, () => {
+    const h = opts.hooks();
+    if (h && !current && offerOn(cfg.offer)) showGifts(h, true);
+  });
   return {
     showing: () => current !== null,
     intercept: () => {
       const h = opts.hooks();
       if (!h) return false;
+      if (current === "change") {
+        hide();
+        return true;
+      }
       if (current === "offer") {
         if (surveyNext()) {
           showSurvey(h);
@@ -164,8 +207,8 @@ function createExitFlow(opts) {
       }
       if (current) return false;
       if (h.busy()) return false;
-      if (!accepted && offerOn(cfg.offer) && !seen("offer")) {
-        showOffer(h);
+      if (!h.current() && offerOn(cfg.offer) && !seen("offer")) {
+        showGifts(h, false);
         return true;
       }
       if (surveyNext()) {
@@ -177,9 +220,12 @@ function createExitFlow(opts) {
   };
 }
 export {
+  GIFT_CHANGE_EVENT,
+  GIFT_ICONS,
   createExitFlow,
-  exitDiscountText,
-  renderExitOffer,
+  giftWorth,
+  giftsOn,
+  renderExitGifts,
   renderExitSurvey,
   renderExitThanks
 };

@@ -111,9 +111,11 @@ async function createOrder(prisma: PrismaClient, log: Logger, submissionId: stri
   const accessToken = decrypt(shop.id, Buffer.from(shop.accessTokenEnc));
   const pii = JSON.parse(decrypt(shop.id, Buffer.from(sub.customerDataEnc!))) as Pii;
   const totals = sub.totals as unknown as Totals;
-  type Item = { variantId?: string; qty: number; priceCents?: number; charge?: boolean; title?: string };
+  type Item = { variantId?: string; qty: number; priceCents?: number; charge?: boolean; title?: string; gift?: boolean; perk?: boolean };
   const allItems = sub.items as Item[];
-  const items = allItems.filter((i) => !i.charge && i.variantId) as (Item & { variantId: string })[];
+  const items = allItems.filter((i) => !i.charge && !i.perk && i.variantId) as (Item & { variantId: string })[];
+  // Regalo sin producto («Envío express», «Protección de envío»): línea a RD$0.
+  const perks = allItems.filter((i) => i.perk && i.title);
   const charges = allItems.filter((i) => i.charge && (i.priceCents ?? 0) > 0);
   const addr = profile.toShopifyAddress(pii.address);
 
@@ -141,7 +143,11 @@ async function createOrder(prisma: PrismaClient, log: Logger, submissionId: stri
   if (sub.riskScore >= 50) tags.push('cod-riesgo-alto');
   if (sub.riskFlags.includes('GPS_PROVINCE_MISMATCH')) tags.push('cod-geo-revisar');
   // Compró con la oferta «Antes de irte» (Figui y Shopify lo muestran).
-  if (totals.appliedDiscount?.code === 'OFERTA-SALIDA') tags.push('Oferta de salida');
+  if (totals.appliedDiscount?.code === 'OFERTA-SALIDA' || totals.exitGift) tags.push('Oferta de salida');
+  if (totals.exitGift) {
+    tags.push(`Regalo: ${totals.exitGift.name}`.replace(/,/g, ' ').slice(0, 40));
+    if (totals.exitGift.tag) tags.push(totals.exitGift.tag.replace(/,/g, ' ').slice(0, 40));
+  }
 
   const variables = {
     order: {
@@ -151,7 +157,7 @@ async function createOrder(prisma: PrismaClient, log: Logger, submissionId: stri
       note: pii.note ?? undefined,
       tags,
       customAttributes: attrs,
-      lineItems: items.map((i) => ({
+      lineItems: [...items.map((i) => ({
         variantId: i.variantId,
         quantity: i.qty,
         // Sin esto Shopify guarda la línea como «No se requiere envío» (orderCreate
@@ -162,6 +168,12 @@ async function createOrder(prisma: PrismaClient, log: Logger, submissionId: stri
           ? { priceSet: { shopMoney: { amount: (i.priceCents / 100).toFixed(2), currencyCode: settings.currency } } }
           : {}),
       })),
+      ...perks.map((p) => ({
+        title: p.title!.slice(0, 255),
+        quantity: 1,
+        requiresShipping: false,
+        priceSet: { shopMoney: { amount: '0.00', currencyCode: settings.currency } },
+      }))],
       shippingAddress: {
         firstName: pii.firstName,
         lastName: pii.lastName,
@@ -387,6 +399,7 @@ interface Totals {
   totalCents: number;
   appliedOffer?: string | null;
   appliedDiscount?: { code: string; source?: 'SHOPIFY' | 'APP' } | null;
+  exitGift?: { id: string; name: string; type: string; tag?: string } | null;
 }
 
 const MUTATION = /* GraphQL */ `

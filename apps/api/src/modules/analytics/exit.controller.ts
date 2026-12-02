@@ -27,12 +27,13 @@ export class ExitController {
       reason: ev.kind === 'SURVEY_ANSWER' ? clean(ev.reason, 80) : null,
       comment: ev.kind === 'SURVEY_ANSWER' ? clean(ev.comment, 500) : null,
       product: clean(ev.product, 200),
+      gift: ev.kind === 'OFFER_ACCEPTED' ? clean(ev.gift, 40) : null,
     };
     if (ev.kind === 'SURVEY_ANSWER' && !data.reason && !data.comment) return { ok: true };
     await this.prisma.exitEvent.upsert({
       where: { sessionId_kind: { sessionId: ev.sessionId, kind: ev.kind } },
-      // Si contesta otra vez en la misma visita, vale la última respuesta.
-      update: ev.kind === 'SURVEY_ANSWER' ? data : {},
+      // Si contesta otra vez (o cambia de regalo) en la misma visita, vale lo último.
+      update: ev.kind === 'SURVEY_ANSWER' || (ev.kind === 'OFFER_ACCEPTED' && data.gift) ? data : {},
       create: { shopId: ctx.shopId, formId: ev.formId, sessionId: ev.sessionId, kind: ev.kind, ...data },
     }).catch(() => undefined);
     return { ok: true };

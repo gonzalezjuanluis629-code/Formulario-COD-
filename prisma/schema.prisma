@@ -497,6 +497,8 @@ model ExitEvent {
   reason    String?
   comment   String?
   product   String?
+  /// OFFER_ACCEPTED: id del regalo elegido («Elige un regalo»).
+  gift      String?
   createdAt DateTime @default(now())
 
   @@unique([sessionId, kind])

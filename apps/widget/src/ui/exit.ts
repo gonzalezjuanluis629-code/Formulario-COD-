@@ -1,10 +1,10 @@
-import type { ExitIntent, QuoteResponse } from '@cod/contracts';
+import type { ExitIntent, ExitGift, QuoteResponse } from '@cod/contracts';
 import { money } from '@cod/pricing';
 
 /**
  * «Antes de irte»: lo que ve el cliente si cierra el formulario sin pedir.
- *  1. Oferta: «Comprar con descuento» lo devuelve al formulario con el
- *     descuento ya puesto (lo calcula el servidor).
+ *  1. «Elige un regalo»: escoge uno y vuelve al formulario con el regalo
+ *     puesto (el servidor lo valida y lo cobra a RD$0). «Cambiar» lo reabre.
  *  2. Encuesta «¿Por qué no compraste?»: sale si cierra también la oferta.
  * Cada pantalla sale una sola vez por visita. La vista previa del panel usa
  * estas mismas funciones (lo que se ve allí es lo que ve el cliente).
@@ -12,57 +12,93 @@ import { money } from '@cod/pricing';
 
 type Offer = ExitIntent['offer'];
 type Survey = ExitIntent['survey'];
+type Gift = ExitGift;
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const safeImg = (u: string) => (/^(https:)?\/\//.test(u) ? u : '');
 
-/** «10%», «RD$200» o «Envío gratis»: lo grande de la tarjeta. */
-export function exitDiscountText(o: Offer, currency: string): { big: string; small: string } {
-  if (o.kind === 'FREE_SHIPPING') return { big: 'Envío', small: 'GRATIS' };
-  if (o.kind === 'FIXED') return { big: money(o.valueCents, currency).replace(/\.00$/, ''), small: 'DE DESCUENTO' };
-  return { big: `${Math.round(o.valueBps / 100)}%`, small: 'DE DESCUENTO' };
+const svg = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+/** Iconos de los regalos (los mismos del panel). */
+export const GIFT_ICONS: Record<Gift['icon'], string> = {
+  gift: svg('<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/>'),
+  percent: svg('<path d="M19 5 5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>'),
+  truck: svg('<path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>'),
+  bolt: svg('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'),
+  shield: svg('<path d="M12 3 4 6v6c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>'),
+  star: svg('<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>'),
+  heart: svg('<path d="M12 20s-7-4.4-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.6-9 9-9 9z"/>'),
+  clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+};
+
+/** Los regalos que se ofrecen (encendidos y con algo que dar). */
+export function giftsOn(o: Offer): Gift[] {
+  return o.gifts.filter((g) => g.enabled && (g.type === 'PERCENT' ? g.valueBps > 0 : g.type === 'FIXED' ? g.valueCents > 0 : g.type === 'PRODUCT' ? !!g.variantId : true));
 }
 
-export interface OfferView {
+/** Cuánto «vale» el regalo con el pedido de ahora (null = no se sabe / no mostrar). */
+export function giftWorth(g: Gift, q: { subtotalCents: number; discountCents: number; shippingCents: number } | null): number | null {
+  if (g.type === 'PERCENT') return q ? Math.round(Math.max(0, q.subtotalCents - q.discountCents) * g.valueBps / 10000) || null : null;
+  if (g.type === 'FIXED') return g.valueCents || null;
+  if (g.type === 'FREE_SHIPPING') return q && q.shippingCents > 0 ? q.shippingCents : (g.worthCents || null);
+  return g.worthCents || null;
+}
+
+export interface GiftView {
   currency: string;
-  /** Imagen del producto (si la oferta no tiene la suya). */
-  productImage?: string | null;
-  /** Total sin y con la oferta (null mientras se calcula o si no cambia). */
-  before?: number | null;
-  after?: number | null;
+  /** Regalo marcado al abrir (al tocar «Cambiar», el que ya tenía). */
+  selected?: string | null;
+  /** Cotización de ahora (para «Valor RD$X» del descuento y del envío). */
+  quote?: { subtotalCents: number; discountCents: number; shippingCents: number } | null;
+  /** Al volver con «Cambiar»: el botón de abajo dice «Volver». */
+  changing?: boolean;
 }
 
 const CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const RADIO = '<span class="cod-gift-radio" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>';
 
-/** Pantalla 1: la oferta. */
-export function renderExitOffer(el: HTMLElement, o: Offer, view: OfferView, on: { accept: () => void; decline: () => void }): { setPrices: (before: number | null, after: number | null) => void } {
-  const d = exitDiscountText(o, view.currency);
-  const img = safeImg(o.image) || safeImg(view.productImage ?? '');
+/** Pantalla 1: «Elige un regalo». */
+export function renderExitGifts(el: HTMLElement, o: Offer, view: GiftView, on: { choose: (g: Gift) => void; decline: () => void }): { setQuote: (q: GiftView['quote']) => void } {
+  const gifts = giftsOn(o);
+  let sel: string | null = gifts.find((g) => g.id === view.selected)?.id ?? gifts[0]?.id ?? null;
   el.innerHTML = `
     <div class="cod-exit cod-exit-offer" role="dialog" aria-label="${esc(o.title)}">
       ${o.badge ? `<span class="cod-exit-badge">${esc(o.badge)}</span>` : ''}
-      <div class="cod-exit-hero">
-        ${img
-          ? `<span class="cod-exit-art"><img class="cod-exit-img" src="${esc(img)}" alt="" loading="eager"><span class="cod-exit-ticket"><b>${esc(d.big)}</b><small>${esc(d.small)}</small></span></span>`
-          : `<span class="cod-exit-ticket cod-exit-solo"><b>${esc(d.big)}</b><small>${esc(d.small)}</small></span>`}
-      </div>
+      <span class="cod-gift-hero" aria-hidden="true">${GIFT_ICONS.gift}</span>
       <h3 class="cod-exit-title">${esc(o.title)}</h3>
       ${o.text ? `<p class="cod-exit-text">${esc(o.text)}</p>` : ''}
-      <div class="cod-exit-prices" hidden><s></s><b></b></div>
-      <button type="button" class="cod-exit-cta">${esc(o.button || 'Comprar con descuento')}</button>
-      <button type="button" class="cod-exit-no">${esc(o.decline || 'No, gracias')}</button>
+      <div class="cod-gifts" role="radiogroup" aria-label="${esc(o.text || 'Elige un regalo')}">
+        ${gifts.map((g) => {
+          const img = safeImg(g.image);
+          return `<button type="button" class="cod-gift" role="radio" aria-checked="${g.id === sel}" data-id="${esc(g.id)}">
+            <span class="cod-gift-ico">${img ? `<img src="${esc(img)}" alt="" loading="eager">` : GIFT_ICONS[g.icon] ?? GIFT_ICONS.gift}</span>
+            <span class="cod-gift-txt"><b>${esc(g.name)}</b><small><span class="cod-gift-worth"></span><em>GRATIS</em></small></span>
+            ${RADIO}
+          </button>`;
+        }).join('')}
+      </div>
+      <button type="button" class="cod-exit-cta">${esc(o.button || 'Quiero mi regalo')}</button>
+      <button type="button" class="cod-exit-no">${esc(view.changing ? 'Volver' : (o.decline || 'No, gracias'))}</button>
     </div>`;
-  el.querySelector('.cod-exit-cta')!.addEventListener('click', on.accept);
+  const cards = [...el.querySelectorAll<HTMLButtonElement>('.cod-gift')];
+  cards.forEach((b) => b.addEventListener('click', () => {
+    sel = b.dataset.id ?? null;
+    cards.forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+  }));
+  el.querySelector('.cod-exit-cta')!.addEventListener('click', () => {
+    const g = gifts.find((x) => x.id === sel);
+    if (g) on.choose(g);
+  });
   el.querySelector('.cod-exit-no')!.addEventListener('click', on.decline);
-  const prices = el.querySelector<HTMLElement>('.cod-exit-prices')!;
-  const setPrices = (before: number | null, after: number | null) => {
-    if (before == null || after == null || after >= before) { prices.hidden = true; return; }
-    prices.querySelector('s')!.textContent = money(before, view.currency);
-    prices.querySelector('b')!.textContent = money(after, view.currency);
-    prices.hidden = false;
+  const setQuote = (q: GiftView['quote']) => {
+    cards.forEach((b, i) => {
+      const w = giftWorth(gifts[i]!, q ?? null);
+      const span = b.querySelector<HTMLElement>('.cod-gift-worth')!;
+      span.textContent = w ? `Valor ${money(w, view.currency).replace(/\.00$/, '')}` : '';
+      span.hidden = !w;
+    });
   };
-  setPrices(view.before ?? null, view.after ?? null);
-  return { setPrices };
+  setQuote(view.quote ?? null);
+  return { setQuote };
 }
 
 /** Pantalla 2: «¿Por qué no compraste?». */
@@ -109,12 +145,17 @@ export interface ExitHooks {
   productImage: string | null;
   /** Ya pidió o está enviando: no se le muestra nada. */
   busy: () => boolean;
-  /** Totales sin y con la oferta (para «antes / ahora»). */
-  prices: () => Promise<{ before: QuoteResponse | null; after: QuoteResponse | null }>;
-  /** Aplica la oferta al formulario. */
-  accept: () => void;
-  track: (kind: 'OFFER_SHOWN' | 'OFFER_ACCEPTED' | 'SURVEY_SHOWN' | 'SURVEY_ANSWER', extra?: { reason?: string; comment?: string }) => void;
+  /** Cotización de ahora (para «Valor RD$X»). */
+  quote: () => Promise<QuoteResponse | null>;
+  /** Regalo que ya tiene puesto (null = ninguno). */
+  current: () => string | null;
+  /** Pone el regalo en el formulario. */
+  accept: (g: ExitGift) => void;
+  track: (kind: 'OFFER_SHOWN' | 'OFFER_ACCEPTED' | 'SURVEY_SHOWN' | 'SURVEY_ANSWER', extra?: { reason?: string; comment?: string; gift?: string }) => void;
 }
+
+/** El botón «Cambiar» del aviso del regalo avisa con este evento. */
+export const GIFT_CHANGE_EVENT = 'cod-exit-change';
 
 const memory = new Set<string>();
 function seen(kind: string): boolean {
@@ -127,7 +168,7 @@ function markSeen(kind: string): void {
 }
 
 function offerOn(o: Offer): boolean {
-  return o.enabled && (o.kind === 'FREE_SHIPPING' || (o.kind === 'FIXED' ? o.valueCents > 0 : o.valueBps > 0));
+  return o.enabled && giftsOn(o).length > 0;
 }
 
 /**
@@ -143,8 +184,7 @@ export function createExitFlow(opts: {
   close: () => void;
 }): { intercept: () => boolean; showing: () => boolean } {
   const { cfg, layer, formRoot } = opts;
-  let current: 'offer' | 'survey' | 'thanks' | null = null;
-  let accepted = false;
+  let current: 'offer' | 'change' | 'survey' | 'thanks' | null = null;
 
   const hide = () => {
     current = null;
@@ -176,38 +216,45 @@ export function createExitFlow(opts: {
     show();
   };
 
-  const showOffer = (h: ExitHooks) => {
-    current = 'offer';
-    markSeen('offer');
-    h.track('OFFER_SHOWN');
-    const view = renderExitOffer(layer, cfg.offer, { currency: h.currency, productImage: h.productImage }, {
-      accept: () => {
-        accepted = true;
-        h.track('OFFER_ACCEPTED');
-        h.accept();
+  /** La pantalla de regalos: al cerrar el formulario o al tocar «Cambiar». */
+  const showGifts = (h: ExitHooks, changing: boolean) => {
+    current = changing ? 'change' : 'offer';
+    if (!changing) { markSeen('offer'); h.track('OFFER_SHOWN'); }
+    const view = renderExitGifts(layer, cfg.offer, { currency: h.currency, selected: h.current(), changing }, {
+      choose: (g) => {
+        h.track('OFFER_ACCEPTED', { gift: g.id });
+        h.accept(g);
         hide();
       },
-      decline: () => { if (surveyNext()) showSurvey(h); else opts.close(); },
+      decline: () => {
+        if (changing) { hide(); return; }
+        if (surveyNext()) showSurvey(h); else opts.close();
+      },
     });
     show();
-    h.prices().then(({ before, after }) => {
-      if (current === 'offer') view.setPrices(before?.totalCents ?? null, after?.totalCents ?? null);
-    }).catch(() => undefined);
+    h.quote().then((q) => { if (current === 'offer' || current === 'change') view.setQuote(q); }).catch(() => undefined);
   };
+
+  formRoot.addEventListener(GIFT_CHANGE_EVENT, () => {
+    const h = opts.hooks();
+    if (h && !current && offerOn(cfg.offer)) showGifts(h, true);
+  });
 
   return {
     showing: () => current !== null,
     intercept: () => {
       const h = opts.hooks();
       if (!h) return false;
+      // Cerró mientras cambiaba de regalo: vuelve al formulario con el que tenía.
+      if (current === 'change') { hide(); return true; }
       if (current === 'offer') {
-        // Cerró la oferta: la encuesta, si está encendida.
+        // Cerró los regalos: la encuesta, si está encendida.
         if (surveyNext()) { showSurvey(h); return true; }
         return false;
       }
       if (current) return false;
       if (h.busy()) return false;
-      if (!accepted && offerOn(cfg.offer) && !seen('offer')) { showOffer(h); return true; }
+      if (!h.current() && offerOn(cfg.offer) && !seen('offer')) { showGifts(h, false); return true; }
       if (surveyNext()) { showSurvey(h); return true; }
       return false;
     },

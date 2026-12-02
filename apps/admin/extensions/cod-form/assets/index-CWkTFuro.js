@@ -973,7 +973,7 @@ function renderForm(root, config, state, handlers) {
   const fields = [...config.fields].sort((a, b) => a.order - b.order);
   for (const f of fields) box.appendChild(renderField(f, config, state, () => update(root, state)));
   if (config.addons.length) {
-    void import("./addons-CtU-sf0O.js").then(({ renderAddons }) => {
+    void import("./addons-AMj27On8.js").then(({ renderAddons }) => {
       renderAddons(root.querySelector(".cod-addons-slot"), config, state, () => update(root, state));
     });
   }
@@ -1004,16 +1004,19 @@ function renderForm(root, config, state, handlers) {
     currency: config.settings.currency,
     productImage: config.product.image,
     busy: () => !!root.querySelector(".cod-done") || !!root.querySelector(".cod-submit.cod-loading"),
-    prices: () => state.exitPrices(),
-    accept: () => {
+    quote: () => state.currentQuote(),
+    current: () => state.exitGift,
+    accept: (g) => {
       var _a2;
-      state.acceptExitOffer();
+      const isDiscount = g.type === "PERCENT" || g.type === "FIXED" || g.type === "FREE_SHIPPING";
+      state.setExitGift(g.id, isDiscount);
       root.querySelectorAll(".cod-discount").forEach((d) => {
         const field = d.closest(".cod-field");
-        if (field) {
+        if (!field) return;
+        if (isDiscount) {
           clearError(field);
           field.style.display = "none";
-        }
+        } else field.style.display = "";
       });
       let note = root.querySelector(".cod-exit-applied");
       if (!note) {
@@ -1021,9 +1024,10 @@ function renderForm(root, config, state, handlers) {
         note.className = "cod-exit-applied";
         (_a2 = root.querySelector(".cod-form-error")) == null ? void 0 : _a2.before(note);
       }
-      const o = config.settings.exitIntent.offer;
-      const what = o.kind === "FREE_SHIPPING" ? "envío gratis" : o.kind === "FIXED" ? `${money(o.valueCents, config.settings.currency).replace(/\.00$/, "")} de descuento` : `${Math.round(o.valueBps / 100)}% de descuento`;
-      note.innerHTML = `${GIFT_ICON}<span>${esc(`Oferta aplicada: ${what}`)}</span>`;
+      note.innerHTML = `${GIFT_ICON}<span>Tu regalo: <b>${esc(g.name)}</b> <em>GRATIS</em></span><button type="button" class="cod-exit-change">Cambiar</button>`;
+      note.querySelector(".cod-exit-change").addEventListener("click", () => {
+        note.dispatchEvent(new CustomEvent("cod-exit-change", { bubbles: true, composed: true }));
+      });
     },
     track: (kind, extra) => api.exit({ formId: config.formId, sessionId: state.idempotencyKey, kind, product: config.product.title, ...extra })
   };
@@ -1281,7 +1285,7 @@ function repaintOffers(root, state) {
   }
   const addonsSlot = root.querySelector(".cod-addons-slot");
   if (addonsSlot && config.addons.length) {
-    void import("./addons-CtU-sf0O.js").then(({ renderAddons }) => {
+    void import("./addons-AMj27On8.js").then(({ renderAddons }) => {
       addonsSlot.innerHTML = "";
       renderAddons(addonsSlot, config, state, () => update(root, state));
     });
@@ -1645,30 +1649,41 @@ ${cardAnimationCss("cod-card", '.cod-bump-on,.cod-upsell-on,.cod-offer[aria-chec
 .cod-mode-page .cod-modal-body{padding-top:12px}
 .cod-mode-page .cod-modal-body>.cod-root{max-width:520px;margin:0 auto}
 
-/* «Antes de irte»: oferta y encuesta al cerrar sin pedir */
+/* «Antes de irte»: «Elige un regalo» y encuesta al cerrar sin pedir */
 .cod-exit-layer{padding:4px 8px 8px}
 .cod-exit{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;color:var(--cod-text);
   animation:cod-exit-in .32s cubic-bezier(.2,.8,.2,1) both}
 @keyframes cod-exit-in{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
 .cod-exit-badge{display:inline-block;padding:5px 12px;border-radius:999px;background:var(--cod-brand);color:#fff;
   font-size:11px;font-weight:800;letter-spacing:.08em}
-.cod-exit-hero{position:relative;width:100%;display:flex;justify-content:center;margin:4px 0 6px}
-.cod-exit-img{width:132px;height:132px;object-fit:cover;border-radius:18px;background:var(--cod-field);
-  box-shadow:0 10px 28px -12px rgba(0,0,0,.35)}
-.cod-exit-art{position:relative;display:inline-block;margin-right:40px}
-.cod-exit-ticket{position:absolute;right:-52px;bottom:-10px;display:flex;flex-direction:column;align-items:center;
-  justify-content:center;min-width:86px;height:86px;padding:0 8px;border-radius:50%;background:#e11d48;color:#fff;
-  box-shadow:0 8px 20px -6px rgba(225,29,72,.55);transform:rotate(-8deg);border:3px solid var(--cod-surface)}
-.cod-exit-solo{position:relative;right:auto;bottom:auto;min-width:128px;height:128px;margin:6px 0 2px;border-width:0;transform:rotate(-6deg)}
-.cod-exit-solo b{font-size:34px!important}
-.cod-exit-solo small{font-size:10.5px!important}
-.cod-exit-ticket b{font-size:24px;font-weight:900;line-height:1;letter-spacing:-.02em}
-.cod-exit-ticket small{font-size:8.5px;font-weight:800;letter-spacing:.06em;margin-top:3px}
+.cod-gift-hero{display:grid;place-items:center;width:62px;height:62px;border-radius:50%;margin-top:2px;
+  background:color-mix(in srgb,var(--cod-brand) 12%,var(--cod-surface));color:var(--cod-brand);
+  animation:cod-gift-wiggle 2.6s ease-in-out .5s infinite}
+.cod-gift-hero svg{width:32px;height:32px}
+@keyframes cod-gift-wiggle{0%,70%,100%{transform:none}76%{transform:rotate(-10deg) scale(1.06)}84%{transform:rotate(9deg) scale(1.06)}92%{transform:rotate(-4deg)}}
+.cod-gifts{display:flex;flex-direction:column;gap:10px;width:100%;margin-top:6px}
+.cod-gift{display:flex;align-items:center;gap:12px;width:100%;min-height:68px;padding:11px 14px 11px 11px;text-align:left;
+  border:1.5px solid var(--cod-border);border-radius:calc(var(--cod-radius,12px) + 2px);background:var(--cod-field);color:var(--cod-text);
+  font:inherit;cursor:pointer;transition:border-color .15s ease,background .15s ease,box-shadow .15s ease,transform .12s ease}
+.cod-gift:active{transform:scale(.99)}
+.cod-gift[aria-checked="true"]{border-color:var(--cod-brand);background:color-mix(in srgb,var(--cod-brand) 6%,var(--cod-field));
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--cod-brand) 14%,transparent)}
+.cod-gift-ico{flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:12px;overflow:hidden;
+  background:color-mix(in srgb,var(--cod-brand) 10%,var(--cod-surface));color:var(--cod-brand)}
+.cod-gift-ico svg{width:24px;height:24px}
+.cod-gift-ico img{width:100%;height:100%;object-fit:cover}
+.cod-gift-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.cod-gift-txt b{font-size:15.5px;font-weight:800;line-height:1.25}
+.cod-gift-txt small{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:13px;color:var(--cod-muted);font-weight:600}
+.cod-gift-worth[hidden]{display:none}
+.cod-gift-txt em,.cod-exit-applied em{font-style:normal;font-size:11px;font-weight:900;letter-spacing:.06em;padding:3px 8px;border-radius:999px;
+  background:var(--cod-ok,#16a34a);color:#fff}
+.cod-gift-radio{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:2px solid var(--cod-border);
+  background:var(--cod-surface);color:transparent;transition:all .15s ease}
+.cod-gift-radio svg{width:14px;height:14px}
+.cod-gift[aria-checked="true"] .cod-gift-radio{border-color:var(--cod-brand);background:var(--cod-brand);color:#fff}
 .cod-exit-title{margin:6px 0 0;font-size:21px;font-weight:800;line-height:1.2;letter-spacing:-.01em}
 .cod-exit-text{margin:0;font-size:14.5px;line-height:1.45;color:var(--cod-muted);max-width:340px}
-.cod-exit-prices{display:flex;align-items:baseline;gap:10px;margin-top:2px}
-.cod-exit-prices s{color:var(--cod-muted);font-size:15px}
-.cod-exit-prices b{font-size:24px;font-weight:900;color:var(--cod-text)}
 .cod-exit-cta{width:100%;height:var(--cod-btn-height,52px);margin-top:6px;border:0;border-radius:var(--cod-btn-radius,12px);
   background:var(--cod-btn-bg,var(--cod-brand));color:var(--cod-btn-color,#fff);font:inherit;font-size:16.5px;font-weight:800;
   cursor:pointer;box-shadow:var(--cod-btn-shadow,0 8px 18px -8px rgba(0,0,0,.45));transition:transform .12s ease,opacity .15s ease}
@@ -1693,6 +1708,10 @@ ${cardAnimationCss("cod-card", '.cod-bump-on,.cod-upsell-on,.cod-offer[aria-chec
 .cod-exit-applied{display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border-radius:var(--cod-radius,12px);
   background:color-mix(in srgb,var(--cod-ok,#16a34a) 10%,transparent);color:var(--cod-ok,#16a34a);font-size:14px;font-weight:700}
 .cod-exit-applied svg{flex:none;width:20px;height:20px}
+.cod-exit-applied>span{flex:1;min-width:0;color:var(--cod-text);font-weight:600}
+.cod-exit-applied>span b{font-weight:800}
+.cod-exit-change{flex:none;border:0;background:none;color:var(--cod-text);font:inherit;font-size:13.5px;font-weight:700;padding:4px 2px;
+  cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 `;
@@ -1706,7 +1725,7 @@ async function mount(opts) {
   root.className = "cod-root";
   shadow.appendChild(root);
   root.innerHTML = `<div class="cod-skeleton"><span></span><span></span><span></span></div>`;
-  if (host.dataset.mode !== "embedded") void import("./trigger-CDqRgFE_.js").catch(() => void 0);
+  if (host.dataset.mode !== "embedded") void import("./trigger-DujjwAbJ.js").catch(() => void 0);
   let config;
   try {
     config = await api.config(opts.productId, opts.variantId);
@@ -1769,7 +1788,7 @@ ${config.tokens.customCss}`;
   };
   const mode = isCart ? "popup" : host.dataset.mode === "popup" || host.dataset.mode === "embedded" ? host.dataset.mode : config.displayMode === "POPUP" ? "popup" : "embedded";
   if (mode === "popup") {
-    const { renderTrigger } = await import("./trigger-CDqRgFE_.js");
+    const { renderTrigger } = await import("./trigger-DujjwAbJ.js");
     root.innerHTML = "";
     root.classList.add("cod-root-trigger");
     const floating = host.dataset.floating === "true";
@@ -1813,7 +1832,7 @@ function preloadParts(config) {
   if (preloaded) return;
   preloaded = true;
   const go = () => {
-    if (config.addons.length) void import("./addons-CtU-sf0O.js").catch(() => void 0);
+    if (config.addons.length) void import("./addons-AMj27On8.js").catch(() => void 0);
     if (config.fields.some((f) => f.type === "location")) {
       void import("./map-BOUckXBW.js").catch(() => void 0);
       try {
@@ -2131,7 +2150,7 @@ ${config.tokens.customCss}`;
     layer.className = "cod-root cod-exit-layer";
     layer.hidden = true;
     body.insertBefore(layer, formRoot);
-    void import("./exit-B0MkAqIn.js").then(({ createExitFlow }) => {
+    void import("./exit-JQpCtJa6.js").then(({ createExitFlow }) => {
       if (closed) return;
       exitFlow = createExitFlow({
         cfg: exitCfg,
@@ -2161,8 +2180,9 @@ class FormState {
     __publicField(this, "qtyListeners", []);
     __publicField(this, "location", null);
     __publicField(this, "discountCode", null);
-    /** Aceptó la oferta «Antes de irte»: el servidor pone el descuento (y quita cualquier cupón). */
-    __publicField(this, "exitOffer", false);
+    /** Regalo elegido en «Antes de irte» (id). Si es un descuento, reemplaza el cupón. */
+    __publicField(this, "exitGift", null);
+    __publicField(this, "exitGiftIsDiscount", false);
     __publicField(this, "acceptedAddons", []);
     __publicField(this, "idempotencyKey");
     /**
@@ -2225,9 +2245,9 @@ class FormState {
     this.qtyFromPage = true;
     this.qtyListeners.forEach((fn) => fn(q));
   }
-  quoteInput(discountCode = this.discountCode, exitOffer = this.exitOffer) {
+  quoteInput(discountCode = this.discountCode) {
     return {
-      ...exitOffer ? { exitOffer: true } : {},
+      ...this.exitGift ? { exitGift: this.exitGift } : {},
       formId: this.config.formId,
       variantId: this.variantId,
       qty: this.qty,
@@ -2265,18 +2285,16 @@ class FormState {
     this.quoteListeners.forEach((fn) => fn(q));
     return q;
   }
-  /** Totales sin y con la oferta «Antes de irte» (para mostrar «antes / ahora»). */
-  async exitPrices() {
-    const [before, after] = await Promise.all([
-      this.quote ? Promise.resolve(this.quote) : this.quoter(this.quoteInput(this.discountCode, false)).catch(() => null),
-      this.quoter(this.quoteInput(null, true)).catch(() => null)
-    ]);
-    return { before, after };
+  /** Cotización de ahora (para «Valor RD$X» de los regalos). */
+  async currentQuote() {
+    var _a2;
+    return (_a2 = this.quote) != null ? _a2 : this.quoter(this.quoteInput()).catch(() => null);
   }
-  /** Pone la oferta «Antes de irte» y recotiza al momento. */
-  acceptExitOffer() {
-    this.exitOffer = true;
-    this.discountCode = null;
+  /** Pone el regalo de «Antes de irte» y recotiza al momento. */
+  setExitGift(id, isDiscount) {
+    this.exitGift = id;
+    this.exitGiftIsDiscount = isDiscount;
+    if (isDiscount) this.discountCode = null;
     this.quoteKey = "";
     this.requestQuote();
   }
@@ -2322,8 +2340,8 @@ async function submit(root, config, state) {
     idempotencyKey: state.idempotencyKey,
     variantId: state.variantId,
     qty: state.qty,
-    discountCode: state.exitOffer ? null : state.discountCode,
-    ...state.exitOffer ? { exitOffer: true } : {},
+    discountCode: state.exitGiftIsDiscount ? null : state.discountCode,
+    ...state.exitGift ? { exitGift: state.exitGift } : {},
     acceptedAddons: state.acceptedAddons,
     fields: state.values,
     ...state.cart ? { cart: state.cart, cartToken: state.cartToken, cartTotalCents: state.cartTotalCents } : {},

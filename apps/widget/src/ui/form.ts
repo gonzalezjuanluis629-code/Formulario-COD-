@@ -101,13 +101,16 @@ export function renderForm(
     currency: config.settings.currency,
     productImage: config.product.image,
     busy: () => !!root.querySelector('.cod-done') || !!root.querySelector('.cod-submit.cod-loading'),
-    prices: () => state.exitPrices(),
-    accept: () => {
-      state.acceptExitOffer();
-      // El cupón ya no hace falta: la oferta lo reemplaza.
+    quote: () => state.currentQuote(),
+    current: () => state.exitGift,
+    accept: (g) => {
+      const isDiscount = g.type === 'PERCENT' || g.type === 'FIXED' || g.type === 'FREE_SHIPPING';
+      state.setExitGift(g.id, isDiscount);
+      // Si el regalo es un descuento, el cupón ya no hace falta (lo reemplaza).
       root.querySelectorAll<HTMLElement>('.cod-discount').forEach((d) => {
         const field = d.closest<HTMLElement>('.cod-field');
-        if (field) { clearError(field); field.style.display = 'none'; }
+        if (!field) return;
+        if (isDiscount) { clearError(field); field.style.display = 'none'; } else field.style.display = '';
       });
       let note = root.querySelector<HTMLElement>('.cod-exit-applied');
       if (!note) {
@@ -115,11 +118,10 @@ export function renderForm(
         note.className = 'cod-exit-applied';
         root.querySelector('.cod-form-error')?.before(note);
       }
-      const o = config.settings.exitIntent.offer;
-      const what = o.kind === 'FREE_SHIPPING' ? 'envío gratis'
-        : o.kind === 'FIXED' ? `${money(o.valueCents, config.settings.currency).replace(/\.00$/, '')} de descuento`
-        : `${Math.round(o.valueBps / 100)}% de descuento`;
-      note.innerHTML = `${GIFT_ICON}<span>${esc(`Oferta aplicada: ${what}`)}</span>`;
+      note.innerHTML = `${GIFT_ICON}<span>Tu regalo: <b>${esc(g.name)}</b> <em>GRATIS</em></span><button type="button" class="cod-exit-change">Cambiar</button>`;
+      note.querySelector('.cod-exit-change')!.addEventListener('click', () => {
+        note!.dispatchEvent(new CustomEvent('cod-exit-change', { bubbles: true, composed: true }));
+      });
     },
     track: (kind, extra) => api.exit({ formId: config.formId, sessionId: state.idempotencyKey, kind, product: config.product.title, ...extra }),
   };

@@ -1,14 +1,14 @@
 import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
 import { locateDO } from '../../infra/providers/geocoding/do-locate';
 import type { SubmitRequest, SubmitResponse, Field } from '@cod/contracts';
-import { ShopSettingsSchema } from '@cod/contracts';
+import { ShopSettingsSchema, type ShopSettings } from '@cod/contracts';
 import { getCountryProfile, type NormalizedAddress } from '@cod/geo';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { AdminClientService } from '../../infra/shopify/admin-client.service';
 import { RedisService } from '../../infra/redis/redis.service';
 import { CryptoService } from '../../shared/crypto/crypto.service';
 import type { ShopContext } from '../../infra/shopify/shop-context.service';
-import { QuoteService, orderLines } from '../quote/quote.service';
+import { QuoteService, orderLines, findExitGift } from '../quote/quote.service';
 import { AntifraudService } from '../antifraud/antifraud.service';
 import { AddonsService } from '../addons/addons.service';
 
@@ -124,7 +124,7 @@ export class SubmitService {
       qty: dto.qty,
       province: this.declaredProvince(dto),
       discountCode: dto.discountCode ?? null,
-      exitOffer: dto.exitOffer === true,
+      exitGift: dto.exitGift,
       addonIds: dto.acceptedAddons.map((a: { id: string }) => a.id),
       cart: dto.cart?.length ? lines : undefined,
       cartToken: dto.cartToken,
@@ -196,6 +196,8 @@ export class SubmitService {
             ...resolvedAddons.lineItems, // extras con producto (con su precio cobrado)
             // Cargos sin producto (p. ej. «Envío express»): van como línea de envío.
             ...resolvedAddons.charges.map((c) => ({ charge: true, title: c.title, priceCents: c.priceCents, qty: 1 })),
+            // Regalo «Antes de irte» que no es descuento: línea a RD$0.
+            ...giftItems(settings, totals.exitGift?.id),
           ],
           appliedOffers: resolvedAddons.accepted as unknown as object,
           totals: totals as unknown as object,
@@ -405,4 +407,14 @@ function fillFromMap(dto: SubmitRequest): void {
   if (!place) return;
   if (!f.provinceCode && !f.province) f.provinceCode = place.provinceCode;
   if (!f.city && !f.municipality) f.city = place.municipality;
+}
+
+/** Línea del regalo elegido: producto de la tienda o beneficio sin producto, a RD$0. */
+function giftItems(settings: ShopSettings, id: string | undefined): object[] {
+  if (!id) return [];
+  const g = findExitGift(settings, id);
+  if (!g) return [];
+  if (g.type === 'PRODUCT') return [{ variantId: g.variantId, qty: 1, priceCents: 0, gift: true, title: `Regalo: ${g.name}` }];
+  if (g.type === 'PERK') return [{ perk: true, gift: true, qty: 1, priceCents: 0, title: `Regalo: ${g.name}` }];
+  return [];
 }
