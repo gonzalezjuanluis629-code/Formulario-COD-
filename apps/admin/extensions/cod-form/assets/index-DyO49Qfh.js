@@ -973,7 +973,7 @@ function renderForm(root, config, state, handlers) {
   const fields = [...config.fields].sort((a, b) => a.order - b.order);
   for (const f of fields) box.appendChild(renderField(f, config, state, () => update(root, state)));
   if (config.addons.length) {
-    void import("./addons-BYZ6QeZs.js").then(({ renderAddons }) => {
+    void import("./addons-HHs5SGvA.js").then(({ renderAddons }) => {
       renderAddons(root.querySelector(".cod-addons-slot"), config, state, () => update(root, state));
     });
   }
@@ -1285,7 +1285,7 @@ function repaintOffers(root, state) {
   }
   const addonsSlot = root.querySelector(".cod-addons-slot");
   if (addonsSlot && config.addons.length) {
-    void import("./addons-BYZ6QeZs.js").then(({ renderAddons }) => {
+    void import("./addons-HHs5SGvA.js").then(({ renderAddons }) => {
       addonsSlot.innerHTML = "";
       renderAddons(addonsSlot, config, state, () => update(root, state));
     });
@@ -1727,7 +1727,7 @@ async function mount(opts) {
   root.className = "cod-root";
   shadow.appendChild(root);
   root.innerHTML = `<div class="cod-skeleton"><span></span><span></span><span></span></div>`;
-  if (host.dataset.mode !== "embedded") void import("./trigger-B7qmxYi-.js").catch(() => void 0);
+  if (host.dataset.mode !== "embedded") void import("./trigger-BKbB40QM.js").catch(() => void 0);
   let config;
   try {
     config = await api.config(opts.productId, opts.variantId);
@@ -1790,7 +1790,7 @@ ${config.tokens.customCss}`;
   };
   const mode = isCart ? "popup" : host.dataset.mode === "popup" || host.dataset.mode === "embedded" ? host.dataset.mode : config.displayMode === "POPUP" ? "popup" : "embedded";
   if (mode === "popup") {
-    const { renderTrigger } = await import("./trigger-B7qmxYi-.js");
+    const { renderTrigger } = await import("./trigger-BKbB40QM.js");
     root.innerHTML = "";
     root.classList.add("cod-root-trigger");
     const floating = host.dataset.floating === "true";
@@ -1834,7 +1834,7 @@ function preloadParts(config) {
   if (preloaded) return;
   preloaded = true;
   const go = () => {
-    if (config.addons.length) void import("./addons-BYZ6QeZs.js").catch(() => void 0);
+    if (config.addons.length) void import("./addons-HHs5SGvA.js").catch(() => void 0);
     if (config.fields.some((f) => f.type === "location")) {
       void import("./map-BOUckXBW.js").catch(() => void 0);
       try {
@@ -2142,6 +2142,7 @@ ${config.tokens.customCss}`;
   if (kept) {
     keptForms.delete(keepKey);
     keptRoots.delete(kept);
+    kept.style.display = "";
     (_c = kept.codSync) == null ? void 0 : _c.call(kept);
   } else {
     renderInto(formRoot);
@@ -2152,7 +2153,7 @@ ${config.tokens.customCss}`;
     layer.className = "cod-root cod-exit-layer";
     layer.hidden = true;
     body.insertBefore(layer, formRoot);
-    void import("./exit-Dlp6N7KB.js").then(({ createExitFlow }) => {
+    void import("./exit-Cipw286I.js").then(({ createExitFlow }) => {
       if (closed) return;
       exitFlow = createExitFlow({
         cfg: exitCfg,

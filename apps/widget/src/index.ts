@@ -479,6 +479,9 @@ function openModal(shadow: ShadowRoot | null, config: WidgetConfig, renderInto: 
   if (kept) {
     keptForms.delete(keepKey!);
     keptRoots.delete(kept);
+    // Se cerró desde una pantalla de «Antes de irte» (encuesta, gracias, «No,
+    // gracias»): el formulario quedó oculto detrás de ella. Se vuelve a mostrar.
+    kept.style.display = '';
     (kept as HTMLElement & { codSync?: () => void }).codSync?.();
   } else {
     renderInto(formRoot);
