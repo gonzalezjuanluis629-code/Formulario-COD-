@@ -20,7 +20,46 @@ const backoffMs = (attempt: number) => Math.min(20 * 60_000, 5_000 * 3 ** attemp
  * Crea en Shopify los pedidos pendientes, varios a la vez. Devuelve cuántos
  * tomó (si llenó el lote, quien llama vuelve a pasar enseguida).
  */
+/**
+ * Correo que Shopify acepta, o null. El correo es opcional para un pedido
+ * contra entrega: uno mal escrito («juan@gmail», «juan @hotmail.com») no puede
+ * dejar al cliente sin su pedido.
+ */
+export function cleanEmail(raw: string | null | undefined): string | null {
+  const e = String(raw ?? '').replace(/\s+/g, '').toLowerCase();
+  return /^[^@]+@[^@]+\.[a-z]{2,}$/.test(e) ? e : null;
+}
+
+/** Shopify rechazó el pedido por el correo del cliente. */
+export const isEmailError = (text: string) => /email|correo/i.test(text);
+
+/**
+ * Una vez por proceso: los pedidos que se agotaron solo porque Shopify rechazó
+ * el correo vuelven a la cola (ahora se crean sin él). No duplica: createOrder
+ * no hace nada si el pedido ya existe en Shopify.
+ */
+let revived = false;
+async function reviveEmailFailures(prisma: PrismaClient, log: Logger): Promise<void> {
+  if (revived) return;
+  revived = true;
+  const dead = await prisma.outboxEvent.findMany({
+    where: {
+      type: 'ORDER_CREATE', status: 'DEAD',
+      createdAt: { gte: new Date(Date.now() - 14 * 24 * 3600_000) },
+    },
+    select: { id: true, lastError: true },
+  }).catch(() => []);
+  const ids = dead.filter((d) => isEmailError(d.lastError ?? '')).map((d) => d.id);
+  if (!ids.length) return;
+  await prisma.outboxEvent.updateMany({
+    where: { id: { in: ids }, status: 'DEAD' },
+    data: { status: 'PENDING', attempts: 0, nextRetryAt: new Date() },
+  }).catch(() => undefined);
+  log.info({ count: ids.length }, 'Pedidos rechazados por el correo vuelven a la cola');
+}
+
 export async function processOutbox(prisma: PrismaClient, log: Logger): Promise<number> {
+  await reviveEmailFailures(prisma, log);
   // Pedidos «en proceso» de un worker que se cayó: vuelven a la cola.
   await prisma.outboxEvent.updateMany({
     where: { type: 'ORDER_CREATE', status: 'PROCESSING', nextRetryAt: { lt: new Date() } },
@@ -152,7 +191,7 @@ async function createOrder(prisma: PrismaClient, log: Logger, submissionId: stri
   const variables = {
     order: {
       currency: settings.currency,
-      email: pii.email ?? undefined,
+      email: cleanEmail(pii.email) ?? undefined,
       phone: pii.phoneE164,
       note: pii.note ?? undefined,
       tags,
@@ -292,7 +331,8 @@ async function createOrder(prisma: PrismaClient, log: Logger, submissionId: stri
   };
 
   const tShopify = Date.now();
-  let body = await send(variables);
+  let sent = variables;
+  let body = await send(sent);
   const shopifyMs = Date.now() - tShopify;
   if (body.errors?.length) throw new Error(body.errors.map((e) => e.message).join('; '));
 
@@ -302,10 +342,19 @@ async function createOrder(prisma: PrismaClient, log: Logger, submissionId: stri
     /province|zone|provincia/i.test(`${e.field?.join('.') ?? ''} ${e.message}`));
   if (provinceError && variables.order.shippingAddress.provinceCode) {
     log.warn({ submissionId, provinceCode: variables.order.shippingAddress.provinceCode }, 'Shopify rechazó la provincia; reintentando sin ella');
-    body = await send({
-      ...variables,
-      order: { ...variables.order, shippingAddress: { ...variables.order.shippingAddress, provinceCode: undefined } },
-    });
+    sent = { ...sent, order: { ...sent.order, shippingAddress: { ...sent.order.shippingAddress, provinceCode: undefined } } };
+    body = await send(sent);
+    if (body.errors?.length) throw new Error(body.errors.map((e) => e.message).join('; '));
+  }
+
+  // Si Shopify igual rechaza el correo, el pedido se crea sin él: el correo
+  // queda en «Detalles adicionales» con lo que escribió el cliente.
+  const emailError = (body.data?.orderCreate.userErrors ?? []).some((e) =>
+    isEmailError(`${e.field?.join('.') ?? ''} ${e.message}`));
+  if (emailError && sent.order.email) {
+    log.warn({ submissionId }, 'Shopify rechazó el correo; creando el pedido sin él');
+    sent = { ...sent, order: { ...sent.order, email: undefined } };
+    body = await send(sent);
     if (body.errors?.length) throw new Error(body.errors.map((e) => e.message).join('; '));
   }
 
