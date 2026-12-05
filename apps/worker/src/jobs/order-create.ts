@@ -4,17 +4,18 @@ import * as crypto from 'node:crypto';
 import { getCountryProfile, DO_PROVINCES } from '@cod/geo';
 import { ShopSettingsSchema } from '@cod/contracts';
 
-const MAX_ATTEMPTS = 6;
+/**
+ * Un pedido NUNCA se da por perdido rápido: se reintenta durante 3 días
+ * (si Shopify se cae una tarde, el pedido entra cuando vuelve).
+ */
+const GIVE_UP_AFTER_MS = 3 * 24 * 3600_000;
 /** Pedidos que se crean en Shopify a la vez (Shopify permite ráfagas; el resto espera su turno). */
 const CONCURRENCY = Number(process.env.ORDER_CONCURRENCY ?? 6);
 /** Si un proceso se cae a mitad, el pedido vuelve a la cola pasado este tiempo. */
 const LEASE_MS = 3 * 60_000;
 
-/**
- * Backoff exponencial: 5s → 15s → 45s → 2m → 7m → 20m.
- * Seis intentos cubren una caída de Shopify de ~30 minutos sin perder el pedido.
- */
-const backoffMs = (attempt: number) => Math.min(20 * 60_000, 5_000 * 3 ** attempt);
+/** Backoff: 15s → 45s → 2m → 7m → 20m → y luego cada 30 minutos. */
+const backoffMs = (attempt: number) => Math.min(30 * 60_000, 5_000 * 3 ** attempt);
 
 /**
  * Crea en Shopify los pedidos pendientes, varios a la vez. Devuelve cuántos
@@ -30,36 +31,28 @@ export function cleanEmail(raw: string | null | undefined): string | null {
   return /^[^@]+@[^@]+\.[a-z]{2,}$/.test(e) ? e : null;
 }
 
-/** Shopify rechazó el pedido por el correo del cliente. */
-export const isEmailError = (text: string) => /email|correo/i.test(text);
-
 /**
- * Una vez por proceso: los pedidos que se agotaron solo porque Shopify rechazó
- * el correo vuelven a la cola (ahora se crean sin él). No duplica: createOrder
- * no hace nada si el pedido ya existe en Shopify.
+ * Una vez por proceso (cada vez que se publica una versión nueva): los pedidos
+ * de los últimos 14 días que se habían agotado vuelven a la cola, por si la
+ * versión nueva ya los puede crear. No duplica: createOrder no hace nada si el
+ * pedido ya existe en Shopify.
  */
 let revived = false;
-async function reviveEmailFailures(prisma: PrismaClient, log: Logger): Promise<void> {
+async function reviveDeadOrders(prisma: PrismaClient, log: Logger): Promise<void> {
   if (revived) return;
   revived = true;
-  const dead = await prisma.outboxEvent.findMany({
+  const r = await prisma.outboxEvent.updateMany({
     where: {
       type: 'ORDER_CREATE', status: 'DEAD',
       createdAt: { gte: new Date(Date.now() - 14 * 24 * 3600_000) },
     },
-    select: { id: true, lastError: true },
-  }).catch(() => []);
-  const ids = dead.filter((d) => isEmailError(d.lastError ?? '')).map((d) => d.id);
-  if (!ids.length) return;
-  await prisma.outboxEvent.updateMany({
-    where: { id: { in: ids }, status: 'DEAD' },
     data: { status: 'PENDING', attempts: 0, nextRetryAt: new Date() },
-  }).catch(() => undefined);
-  log.info({ count: ids.length }, 'Pedidos rechazados por el correo vuelven a la cola');
+  }).catch(() => ({ count: 0 }));
+  if (r.count) log.info({ count: r.count }, 'Pedidos que se habían agotado vuelven a la cola');
 }
 
 export async function processOutbox(prisma: PrismaClient, log: Logger): Promise<number> {
-  await reviveEmailFailures(prisma, log);
+  await reviveDeadOrders(prisma, log);
   // Pedidos «en proceso» de un worker que se cayó: vuelven a la cola.
   await prisma.outboxEvent.updateMany({
     where: { type: 'ORDER_CREATE', status: 'PROCESSING', nextRetryAt: { lt: new Date() } },
@@ -86,7 +79,7 @@ export async function processOutbox(prisma: PrismaClient, log: Logger): Promise<
 
 async function handle(
   prisma: PrismaClient, log: Logger,
-  ev: { id: string; attempts: number; payload: unknown },
+  ev: { id: string; attempts: number; payload: unknown; createdAt: Date },
 ): Promise<void> {
   // Lock optimista con «alquiler»: si otro worker ya lo cogió, updateMany afecta a 0 filas.
   const locked = await prisma.outboxEvent.updateMany({
@@ -103,7 +96,7 @@ async function handle(
     });
   } catch (e) {
     const attempts = ev.attempts + 1;
-    const dead = attempts >= MAX_ATTEMPTS;
+    const dead = Date.now() - ev.createdAt.getTime() > GIVE_UP_AFTER_MS;
     const msg = (e as Error).message.slice(0, 500);
 
     await prisma.outboxEvent.update({
@@ -117,7 +110,7 @@ async function handle(
     });
 
     if (dead) {
-      // No se pierde: queda en el panel como "pedido con error", con botón de reintento.
+      // Tres días sin poder crearlo: queda en el panel como «pedido con error».
       await prisma.submission.update({
         where: { id: (ev.payload as { submissionId: string }).submissionId },
         data: { status: 'FAILED', lastError: msg },
@@ -192,7 +185,7 @@ async function createOrder(prisma: PrismaClient, log: Logger, submissionId: stri
     order: {
       currency: settings.currency,
       email: cleanEmail(pii.email) ?? undefined,
-      phone: pii.phoneE164,
+      phone: pii.phoneE164 as string | undefined,
       note: pii.note ?? undefined,
       tags,
       customAttributes: attrs,
@@ -216,7 +209,7 @@ async function createOrder(prisma: PrismaClient, log: Logger, submissionId: stri
       shippingAddress: {
         firstName: pii.firstName,
         lastName: pii.lastName,
-        phone: pii.phoneE164,
+        phone: pii.phoneE164 as string | undefined,
         // Sin geocodificación (GPS sin dirección escrita) el mensajero igual
         // recibe algo útil: el enlace al mapa con las coordenadas exactas.
         address1: addr.address1 || (sub.latitude && sub.longitude
@@ -336,24 +329,48 @@ async function createOrder(prisma: PrismaClient, log: Logger, submissionId: stri
   const shopifyMs = Date.now() - tShopify;
   if (body.errors?.length) throw new Error(body.errors.map((e) => e.message).join('; '));
 
-  // Si Shopify no reconoce la provincia del país, se reintenta sin ella: la
-  // provincia ya va como ciudad, y un pedido no se pierde por un código.
-  const provinceError = (body.data?.orderCreate.userErrors ?? []).some((e) =>
-    /province|zone|provincia/i.test(`${e.field?.join('.') ?? ''} ${e.message}`));
-  if (provinceError && variables.order.shippingAddress.provinceCode) {
-    log.warn({ submissionId, provinceCode: variables.order.shippingAddress.provinceCode }, 'Shopify rechazó la provincia; reintentando sin ella');
-    sent = { ...sent, order: { ...sent.order, shippingAddress: { ...sent.order.shippingAddress, provinceCode: undefined } } };
-    body = await send(sent);
-    if (body.errors?.length) throw new Error(body.errors.map((e) => e.message).join('; '));
-  }
-
-  // Si Shopify igual rechaza el correo, el pedido se crea sin él: el correo
-  // queda en «Detalles adicionales» con lo que escribió el cliente.
-  const emailError = (body.data?.orderCreate.userErrors ?? []).some((e) =>
-    isEmailError(`${e.field?.join('.') ?? ''} ${e.message}`));
-  if (emailError && sent.order.email) {
-    log.warn({ submissionId }, 'Shopify rechazó el correo; creando el pedido sin él');
-    sent = { ...sent, order: { ...sent.order, email: undefined } };
+  // Un pedido NUNCA se pierde por un dato que no hace falta para entregarlo:
+  // si Shopify rechaza la provincia, el correo, el teléfono, el código postal,
+  // las etiquetas, la nota o los detalles, se crea sin ese dato. Lo que escribió
+  // el cliente sigue en «Detalles adicionales» (y el teléfono, en la nota).
+  type O = typeof sent.order;
+  const withNote = (o: O, line: string) => [o.note, line].filter(Boolean).join('\n');
+  const fixes: { name: string; test: RegExp; apply: (o: O) => O | null }[] = [
+    { name: 'provincia', test: /province|zone|provincia/i,
+      apply: (o) => o.shippingAddress.provinceCode ? { ...o, shippingAddress: { ...o.shippingAddress, provinceCode: undefined } } : null },
+    { name: 'correo', test: /email|correo/i,
+      apply: (o) => o.email ? { ...o, email: undefined } : null },
+    { name: 'teléfono', test: /phone|tel[eé]fono/i,
+      apply: (o) => (o.phone || o.shippingAddress.phone)
+        ? { ...o, phone: undefined, shippingAddress: { ...o.shippingAddress, phone: undefined }, note: withNote(o, `Teléfono: ${pii.phoneE164}`) }
+        : null },
+    { name: 'código postal', test: /zip|postal/i,
+      apply: (o) => o.shippingAddress.zip ? { ...o, shippingAddress: { ...o.shippingAddress, zip: undefined } } : null },
+    { name: 'dirección 2', test: /address2/i,
+      apply: (o) => o.shippingAddress.address2 ? { ...o, shippingAddress: { ...o.shippingAddress, address2: undefined } } : null },
+    { name: 'etiquetas', test: /\btags?\b|etiqueta/i,
+      apply: (o) => o.tags.length > 1 ? { ...o, tags: [settings.orderTag] } : null },
+    { name: 'detalles', test: /customAttributes|attribute/i,
+      apply: (o) => o.customAttributes.length ? { ...o, customAttributes: [] } : null },
+    { name: 'nota', test: /\bnote\b|nota/i,
+      apply: (o) => o.note ? { ...o, note: undefined } : null },
+  ];
+  for (let pass = 0; pass < fixes.length; pass++) {
+    const errs = body.data?.orderCreate.userErrors ?? [];
+    if (!errs.length) break;
+    let next = sent.order;
+    const removed: string[] = [];
+    for (const e of errs) {
+      const text = `${e.field?.join('.') ?? ''} ${e.message}`;
+      for (const f of fixes) {
+        if (removed.includes(f.name) || !f.test.test(text)) continue;
+        const fixed = f.apply(next);
+        if (fixed) { next = fixed; removed.push(f.name); }
+      }
+    }
+    if (!removed.length) break; // error en algo esencial (producto, precio…): se reintenta más tarde
+    log.warn({ submissionId, removed, errors: errs }, 'Shopify rechazó datos no esenciales; creando el pedido sin ellos');
+    sent = { ...sent, order: next };
     body = await send(sent);
     if (body.errors?.length) throw new Error(body.errors.map((e) => e.message).join('; '));
   }
