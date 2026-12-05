@@ -660,6 +660,8 @@ export const SubmitRequestSchema = z.object({
   /** Anti-bot: debe venir vacío. */
   hp: z.string().max(0).optional(),
   startedAt: z.number().int().optional(),
+  /** Cuánto tardó en llenar (medido en el celular, sin depender de su reloj). */
+  fillMs: z.number().int().min(0).optional(),
   /** Datos del navegador para que Meta reconozca la compra (cookies _fbp/_fbc y la página). */
   attribution: z.object({
     fbp: z.string().max(200).optional(),

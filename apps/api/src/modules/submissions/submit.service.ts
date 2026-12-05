@@ -82,8 +82,12 @@ export class SubmitService {
 
     /* 3 ─ Honeypot + tiempo mínimo. Un humano no llena esto en 2 segundos. */
     if (dto.hp) { this.log.warn(`Pedido rechazado (campo trampa lleno) en ${ctx.domain}`); throw new BadRequestException('Solicitud rechazada'); }
-    const elapsed = dto.startedAt ? Date.now() - dto.startedAt : Infinity;
-    if (elapsed < 2000) { this.log.warn(`Pedido rechazado (llenado en ${elapsed} ms) en ${ctx.domain}`); throw new BadRequestException('Solicitud rechazada'); }
+    // Se usa lo que midió el formulario (no depende de la hora del celular). Con
+    // un formulario viejo se compara la hora; si da negativa, el reloj del
+    // celular está adelantado: eso no es un robot y no se rechaza.
+    const elapsed = typeof dto.fillMs === 'number' ? dto.fillMs
+      : dto.startedAt ? Date.now() - dto.startedAt : Infinity;
+    if (elapsed >= 0 && elapsed < 2000) { this.log.warn(`Pedido rechazado (llenado en ${elapsed} ms) en ${ctx.domain}`); throw new BadRequestException('Solicitud rechazada'); }
 
     /* 4 ─ Teléfono a E.164. Shopify no acepta otro formato. */
     const rawPhone = String(dto.fields.phone ?? '');

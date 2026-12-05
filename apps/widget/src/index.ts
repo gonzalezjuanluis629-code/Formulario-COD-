@@ -557,6 +557,8 @@ export class FormState {
   private quoteKey = '';
   private quoteTimer = 0;
   readonly startedAt = Date.now();
+  /** Reloj interno que no cambia aunque la hora del celular esté mal. */
+  readonly startedPerf = performance.now();
 
   constructor(readonly config: WidgetConfig) {
     // Se genera al ABRIR el formulario, no al enviarlo: un doble-tap en
@@ -716,6 +718,7 @@ async function submit(root: HTMLElement, config: WidgetConfig, state: FormState)
     ...(state.cart ? { cart: state.cart, cartToken: state.cartToken, cartTotalCents: state.cartTotalCents } : {}),
     location: state.location,
     startedAt: state.startedAt,
+    fillMs: Math.max(0, Math.round(performance.now() - state.startedPerf)),
     hp: '', // honeypot: si un bot lo rellena, el backend rechaza
     attribution: metaAttribution(),
   };
