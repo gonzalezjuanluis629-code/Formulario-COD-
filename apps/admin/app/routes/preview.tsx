@@ -49,6 +49,7 @@ const HTML = `<!DOCTYPE html>
         shipping: e.data.shipping || null,
         focus: e.data.focus || null,
         exit: e.data.exit || null,
+        help: e.data.help || null,
         onSelect: (key) => parent.postMessage({ type: 'cod:select', key }, location.origin),
       });
     } catch (err) {

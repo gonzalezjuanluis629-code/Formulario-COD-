@@ -80,10 +80,16 @@ export function renderForm(
     if (Object.keys(errors).length) {
       for (const [key, msg] of Object.entries(errors)) showError(root, key, msg);
       root.querySelector('.cod-invalid')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      state.submitFailed(Object.keys(errors));
       return;
     }
     handlers.onSubmit();
   });
+
+  // «¿Necesitas ayuda?»: solo se descarga si la tienda lo encendió.
+  if (config.settings.helpBanner?.enabled) {
+    void import('./help').then(({ setupHelp }) => setupHelp(root, config, state)).catch(() => undefined);
+  }
 
   state.onQuote(() => paintPrice(root, state));
   // La cantidad cambió en la página: marca la tarjeta que toca y recotiza.

@@ -107,6 +107,22 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,
 .cod-discount-btn:disabled{opacity:.6;cursor:default}
 .cod-discount-btn.cod-discount-off{background:color-mix(in srgb,var(--cod-text) 10%,var(--cod-surface,#fff));background-image:none;
   color:color-mix(in srgb,var(--cod-text) 38%,var(--cod-surface,#fff));box-shadow:none;cursor:default}
+.cod-help{position:sticky;bottom:8px;z-index:6;margin-top:12px;opacity:0;transform:translateY(10px);transition:opacity .25s ease,transform .25s ease}
+.cod-help.cod-help-in{opacity:1;transform:none}
+.cod-help-card{position:relative;padding:12px 12px 12px;border-radius:calc(var(--cod-radius) + 4px);
+  background:var(--cod-help-bg,var(--cod-surface,#fff));border:1px solid color-mix(in srgb,var(--cod-text) 12%,transparent);
+  box-shadow:0 12px 30px -12px rgba(0,0,0,.35)}
+.cod-help-x{position:absolute;top:6px;right:6px;width:28px;height:28px;border:0;border-radius:50%;background:transparent;
+  color:var(--cod-help-text,var(--cod-muted,#8a8a8a));font:inherit;font-size:20px;line-height:1;cursor:pointer}
+.cod-help-head{display:flex;gap:10px;align-items:flex-start;padding-right:22px}
+.cod-help-ico{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#25D3661f;color:#1FA855}
+.cod-help-ico svg{width:19px;height:19px}
+.cod-help-txt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cod-help-txt b{font-size:14.5px;color:var(--cod-help-title,var(--cod-text))}
+.cod-help-txt span{font-size:13px;line-height:1.35;color:var(--cod-help-text,var(--cod-muted,#6b7280))}
+.cod-help-btn{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px;min-height:44px;border-radius:var(--cod-radius);
+  background:var(--cod-help-btn,#25D366);color:var(--cod-help-btn-text,#fff);font-weight:700;font-size:14.5px;text-decoration:none}
+.cod-help-btn svg{width:18px;height:18px}
 .cod-discount-ok{display:block;margin-top:5px;font-size:12px;font-weight:600;color:var(--cod-ok)}
 .cod-choices{display:grid;gap:7px}
 .cod-field .cod-choice{display:flex;align-items:center;gap:9px;margin:0;padding:10px 12px;cursor:pointer;

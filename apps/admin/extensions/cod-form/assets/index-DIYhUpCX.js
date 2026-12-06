@@ -947,6 +947,7 @@ function lookOf(f) {
   };
 }
 function renderForm(root, config, state, handlers) {
+  var _a2;
   root.innerHTML = `
     <form class="cod-form" novalidate>
       ${config.tokens.progressBar ? '<div class="cod-progress"><span></span></div>' : ""}
@@ -973,12 +974,12 @@ function renderForm(root, config, state, handlers) {
   const fields = [...config.fields].sort((a, b) => a.order - b.order);
   for (const f of fields) box.appendChild(renderField(f, config, state, () => update(root, state)));
   if (config.addons.length) {
-    void import("./addons-HHs5SGvA.js").then(({ renderAddons }) => {
+    void import("./addons-JljHdKAF.js").then(({ renderAddons }) => {
       renderAddons(root.querySelector(".cod-addons-slot"), config, state, () => update(root, state));
     });
   }
   form.addEventListener("submit", (e) => {
-    var _a2;
+    var _a3;
     e.preventDefault();
     root.querySelectorAll(".cod-field.cod-invalid").forEach((el) => {
       if (el.querySelector(".cod-discount")) clearError(el);
@@ -986,11 +987,15 @@ function renderForm(root, config, state, handlers) {
     const errors = state.validate();
     if (Object.keys(errors).length) {
       for (const [key, msg] of Object.entries(errors)) showError(root, key, msg);
-      (_a2 = root.querySelector(".cod-invalid")) == null ? void 0 : _a2.scrollIntoView({ behavior: "smooth", block: "center" });
+      (_a3 = root.querySelector(".cod-invalid")) == null ? void 0 : _a3.scrollIntoView({ behavior: "smooth", block: "center" });
+      state.submitFailed(Object.keys(errors));
       return;
     }
     handlers.onSubmit();
   });
+  if ((_a2 = config.settings.helpBanner) == null ? void 0 : _a2.enabled) {
+    void import("./help-D3iFXhKm.js").then(({ setupHelp }) => setupHelp(root, config, state)).catch(() => void 0);
+  }
   state.onQuote(() => paintPrice(root, state));
   state.onQtyChange((q) => {
     root.querySelectorAll(".cod-offer").forEach((b) => b.setAttribute("aria-checked", String(Number(b.dataset.qty) === q)));
@@ -1007,7 +1012,7 @@ function renderForm(root, config, state, handlers) {
     quote: () => state.currentQuote(),
     current: () => state.exitGift,
     accept: (g) => {
-      var _a2;
+      var _a3;
       const isDiscount = g.type === "PERCENT" || g.type === "FIXED" || g.type === "FREE_SHIPPING";
       state.setExitGift(g.id, isDiscount);
       root.querySelectorAll(".cod-discount").forEach((d) => {
@@ -1022,7 +1027,7 @@ function renderForm(root, config, state, handlers) {
       if (!note) {
         note = document.createElement("div");
         note.className = "cod-exit-applied";
-        (_a2 = root.querySelector(".cod-form-error")) == null ? void 0 : _a2.before(note);
+        (_a3 = root.querySelector(".cod-form-error")) == null ? void 0 : _a3.before(note);
       }
       note.innerHTML = `${GIFT_ICON}<span>Tu regalo: <b>${esc(g.name)}</b> <em>GRATIS</em></span><button type="button" class="cod-exit-change">Cambiar</button>`;
       note.querySelector(".cod-exit-change").addEventListener("click", () => {
@@ -1056,7 +1061,7 @@ function renderDiscount(f, config, state, onChange, wrap) {
     <div class="cod-discount">
       <input type="text" id="${id}" autocomplete="off" autocapitalize="characters" spellcheck="false"
         placeholder="${esc(f.placeholder || "Escribe tu código")}">
-      <button type="button" class="cod-discount-btn${config.tokens.applyDepth ? " cod-depth" : ""}">${esc(f.content || "Aplicar")}</button>
+      <button type="button" class="cod-discount-btn cod-discount-off${config.tokens.applyDepth ? " cod-depth" : ""}" aria-disabled="true">${esc(f.content || "Aplicar")}</button>
     </div>
     <span class="cod-discount-ok" hidden></span>
     ${f.help ? `<span class="cod-help">${esc(f.help)}</span>` : ""}
@@ -1066,12 +1071,33 @@ function renderDiscount(f, config, state, onChange, wrap) {
   const okEl = wrap.querySelector(".cod-discount-ok");
   const label = f.content || "Aplicar";
   let applied = false;
+  const setReady = (ready) => {
+    btn.classList.toggle("cod-discount-off", !ready);
+    btn.setAttribute("aria-disabled", ready ? "false" : "true");
+  };
+  let checkTimer = 0;
+  let checkSeq = 0;
+  const scheduleCheck = () => {
+    window.clearTimeout(checkTimer);
+    const seq = ++checkSeq;
+    setReady(false);
+    const code = input.value.trim();
+    if (!code || applied) return;
+    checkTimer = window.setTimeout(() => {
+      state.checkDiscount(code).then((ok) => {
+        if (seq === checkSeq && !applied) setReady(ok);
+      }).catch(() => {
+        if (seq === checkSeq && !applied) setReady(true);
+      });
+    }, 450);
+  };
   const reset = () => {
     applied = false;
     input.disabled = false;
     btn.textContent = label;
     okEl.hidden = true;
     delete state.values[f.key];
+    scheduleCheck();
   };
   const apply = async () => {
     clearError(wrap);
@@ -1091,6 +1117,9 @@ function renderDiscount(f, config, state, onChange, wrap) {
         setError(wrap, "Este código no es válido o ya caducó.");
       } else {
         applied = true;
+        window.clearTimeout(checkTimer);
+        checkSeq++;
+        setReady(true);
         input.disabled = true;
         btn.textContent = "Quitar";
         state.values[f.key] = q.appliedDiscount.code;
@@ -1117,7 +1146,10 @@ function renderDiscount(f, config, state, onChange, wrap) {
     input.blur();
     (_b = (_a2 = wrap.closest("form")) == null ? void 0 : _a2.querySelector(".cod-submit")) == null ? void 0 : _b.click();
   });
-  input.addEventListener("input", () => clearError(wrap));
+  input.addEventListener("input", () => {
+    clearError(wrap);
+    scheduleCheck();
+  });
   return wrap;
 }
 function renderField(f, config, state, onChange) {
@@ -1285,7 +1317,7 @@ function repaintOffers(root, state) {
   }
   const addonsSlot = root.querySelector(".cod-addons-slot");
   if (addonsSlot && config.addons.length) {
-    void import("./addons-HHs5SGvA.js").then(({ renderAddons }) => {
+    void import("./addons-JljHdKAF.js").then(({ renderAddons }) => {
       addonsSlot.innerHTML = "";
       renderAddons(addonsSlot, config, state, () => update(root, state));
     });
@@ -1412,6 +1444,24 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,
 .cod-discount-btn{flex-shrink:0;padding:0 16px;border:0;border-radius:var(--cod-radius);background:var(--cod-apply-bg,var(--cod-text));
   color:var(--cod-apply-color,var(--cod-surface));font:inherit;font-weight:600;font-size:13px;cursor:pointer}
 .cod-discount-btn:disabled{opacity:.6;cursor:default}
+.cod-discount-btn.cod-discount-off{background:color-mix(in srgb,var(--cod-text) 10%,var(--cod-surface,#fff));background-image:none;
+  color:color-mix(in srgb,var(--cod-text) 38%,var(--cod-surface,#fff));box-shadow:none;cursor:default}
+.cod-help{position:sticky;bottom:8px;z-index:6;margin-top:12px;opacity:0;transform:translateY(10px);transition:opacity .25s ease,transform .25s ease}
+.cod-help.cod-help-in{opacity:1;transform:none}
+.cod-help-card{position:relative;padding:12px 12px 12px;border-radius:calc(var(--cod-radius) + 4px);
+  background:var(--cod-help-bg,var(--cod-surface,#fff));border:1px solid color-mix(in srgb,var(--cod-text) 12%,transparent);
+  box-shadow:0 12px 30px -12px rgba(0,0,0,.35)}
+.cod-help-x{position:absolute;top:6px;right:6px;width:28px;height:28px;border:0;border-radius:50%;background:transparent;
+  color:var(--cod-help-text,var(--cod-muted,#8a8a8a));font:inherit;font-size:20px;line-height:1;cursor:pointer}
+.cod-help-head{display:flex;gap:10px;align-items:flex-start;padding-right:22px}
+.cod-help-ico{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#25D3661f;color:#1FA855}
+.cod-help-ico svg{width:19px;height:19px}
+.cod-help-txt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cod-help-txt b{font-size:14.5px;color:var(--cod-help-title,var(--cod-text))}
+.cod-help-txt span{font-size:13px;line-height:1.35;color:var(--cod-help-text,var(--cod-muted,#6b7280))}
+.cod-help-btn{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px;min-height:44px;border-radius:var(--cod-radius);
+  background:var(--cod-help-btn,#25D366);color:var(--cod-help-btn-text,#fff);font-weight:700;font-size:14.5px;text-decoration:none}
+.cod-help-btn svg{width:18px;height:18px}
 .cod-discount-ok{display:block;margin-top:5px;font-size:12px;font-weight:600;color:var(--cod-ok)}
 .cod-choices{display:grid;gap:7px}
 .cod-field .cod-choice{display:flex;align-items:center;gap:9px;margin:0;padding:10px 12px;cursor:pointer;
@@ -1727,7 +1777,7 @@ async function mount(opts) {
   root.className = "cod-root";
   shadow.appendChild(root);
   root.innerHTML = `<div class="cod-skeleton"><span></span><span></span><span></span></div>`;
-  if (host.dataset.mode !== "embedded") void import("./trigger-BKbB40QM.js").catch(() => void 0);
+  if (host.dataset.mode !== "embedded") void import("./trigger-CtM88-se.js").catch(() => void 0);
   let config;
   try {
     config = await api.config(opts.productId, opts.variantId);
@@ -1790,7 +1840,7 @@ ${config.tokens.customCss}`;
   };
   const mode = isCart ? "popup" : host.dataset.mode === "popup" || host.dataset.mode === "embedded" ? host.dataset.mode : config.displayMode === "POPUP" ? "popup" : "embedded";
   if (mode === "popup") {
-    const { renderTrigger } = await import("./trigger-BKbB40QM.js");
+    const { renderTrigger } = await import("./trigger-CtM88-se.js");
     root.innerHTML = "";
     root.classList.add("cod-root-trigger");
     const floating = host.dataset.floating === "true";
@@ -1834,7 +1884,7 @@ function preloadParts(config) {
   if (preloaded) return;
   preloaded = true;
   const go = () => {
-    if (config.addons.length) void import("./addons-HHs5SGvA.js").catch(() => void 0);
+    if (config.addons.length) void import("./addons-JljHdKAF.js").catch(() => void 0);
     if (config.fields.some((f) => f.type === "location")) {
       void import("./map-BOUckXBW.js").catch(() => void 0);
       try {
@@ -2153,7 +2203,7 @@ ${config.tokens.customCss}`;
     layer.className = "cod-root cod-exit-layer";
     layer.hidden = true;
     body.insertBefore(layer, formRoot);
-    void import("./exit-Cipw286I.js").then(({ createExitFlow }) => {
+    void import("./exit-DU8IVvSc.js").then(({ createExitFlow }) => {
       if (closed) return;
       exitFlow = createExitFlow({
         cfg: exitCfg,
@@ -2206,6 +2256,11 @@ class FormState {
     __publicField(this, "quoteKey", "");
     __publicField(this, "quoteTimer", 0);
     __publicField(this, "startedAt", Date.now());
+    /** Reloj interno que no cambia aunque la hora del celular esté mal. */
+    __publicField(this, "startedPerf", performance.now());
+    /** Veces que tocó «Finalizar pedido» y no se hizo el pedido (para «¿Necesitas ayuda?»). */
+    __publicField(this, "failedSubmits", 0);
+    __publicField(this, "failListeners", []);
     /** Ofertas y extras que se ven ahora (cambia con la provincia). */
     __publicField(this, "shownKey", "");
     /** Ya se aplicó la tarjeta «marcada de inicio» (solo una vez, al abrir). */
@@ -2219,6 +2274,19 @@ class FormState {
     for (const f of config.fields) {
       if (f.defaultValue) this.values[f.key] = f.defaultValue;
     }
+  }
+  onSubmitFail(fn) {
+    this.failListeners.push(fn);
+  }
+  /** `missing`: las claves de los campos que faltaron (vacío si falló el envío). */
+  submitFailed(missing = []) {
+    this.failedSubmits += 1;
+    this.failListeners.forEach((fn) => {
+      try {
+        fn(missing);
+      } catch {
+      }
+    });
   }
   onQuote(fn) {
     this.quoteListeners.push(fn);
@@ -2288,6 +2356,11 @@ class FormState {
     this.quoteListeners.forEach((fn) => fn(q));
     return q;
   }
+  /** Solo pregunta si un código es válido, sin aplicarlo ni cambiar el precio. */
+  async checkDiscount(code) {
+    const q = await this.quoter(this.quoteInput(code));
+    return !!q.appliedDiscount;
+  }
   /** Cotización de ahora (para «Valor RD$X» de los regalos). */
   async currentQuote() {
     var _a2;
@@ -2350,6 +2423,7 @@ async function submit(root, config, state) {
     ...state.cart ? { cart: state.cart, cartToken: state.cartToken, cartTotalCents: state.cartTotalCents } : {},
     location: state.location,
     startedAt: state.startedAt,
+    fillMs: Math.max(0, Math.round(performance.now() - state.startedPerf)),
     hp: "",
     // honeypot: si un bot lo rellena, el backend rechaza
     attribution: metaAttribution()
@@ -2371,6 +2445,7 @@ async function submit(root, config, state) {
     btn.classList.remove("cod-loading");
     errBox.textContent = e instanceof ApiError ? e.message : "No pudimos enviar tu pedido. Inténtalo de nuevo.";
     errBox.scrollIntoView({ behavior: "smooth", block: "center" });
+    state.submitFailed();
   }
 }
 function showConfirmation(root, res, key) {

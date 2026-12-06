@@ -10,7 +10,7 @@ import { ResourcePickerHost } from '../components/ResourcePickerHost';
 import { COD_THEME_BOOT, setCodDark, useCodDark } from '../lib/codTheme';
 import { FIGUI_SKIN } from '../lib/figuiSkin';
 import {
-  EditIcon, DiscountIcon, GiftCardIcon, DeliveryIcon, OrderIcon, ChartVerticalIcon, ShieldCheckMarkIcon, SettingsIcon,
+  EditIcon, DiscountIcon, GiftCardIcon, ChatIcon, DeliveryIcon, OrderIcon, ChartVerticalIcon, ShieldCheckMarkIcon, SettingsIcon,
 } from '@shopify/polaris-icons';
 
 /**
@@ -55,7 +55,7 @@ export const links = () => [{ rel: 'stylesheet', href: polarisStyles }];
 const BAR_BOOT = `(function(){try{var q=new URLSearchParams(location.search).get('bar');if(q==='figui')sessionStorage.setItem('cod-figui-bar','1');if(sessionStorage.getItem('cod-figui-bar')==='1')document.documentElement.classList.add('cod-nobar');}catch(e){}})();`;
 
 /** Secciones a las que Figui puede llevar al editor. */
-const FIGUI_PATH = /^\/figui(?:\/(?:facil|offers|exit|shipping|orders|analytics|antifraud|settings|design))?$/;
+const FIGUI_PATH = /^\/figui(?:\/(?:facil|offers|exit|help|shipping|orders|analytics|antifraud|settings|design))?$/;
 
 export async function loader({ request }: LoaderFunctionArgs) {
   const { shop } = await requireShop(request);
@@ -85,6 +85,7 @@ const NAV: { to: string; label: string; icon: Ico; match: (p: string, q: string)
   { to: '/figui/facil', label: 'Editar fácil', icon: EditIcon, match: (p) => p.startsWith('/figui/facil') || p.startsWith('/figui/design') || p.startsWith('/figui/forms') || p === '/figui' || p === '/figui/' },
   { to: '/figui/offers', label: 'Ofertas y descuentos', icon: DiscountIcon, match: (p) => p.startsWith('/figui/offers') },
   { to: '/figui/exit', label: 'Antes de irse', icon: GiftCardIcon, match: (p) => p.startsWith('/figui/exit') },
+  { to: '/figui/help', label: 'Ayuda por WhatsApp', icon: ChatIcon, match: (p) => p.startsWith('/figui/help') },
   { to: '/figui/shipping', label: 'Envíos', icon: DeliveryIcon, match: (p) => p.startsWith('/figui/shipping') },
   { to: '/figui/orders', label: 'Pedidos', icon: OrderIcon, match: (p) => p.startsWith('/figui/orders') },
   { to: '/figui/analytics', label: 'Analítica', icon: ChartVerticalIcon, match: (p) => p.startsWith('/figui/analytics') },

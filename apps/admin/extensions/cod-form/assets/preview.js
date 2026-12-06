@@ -1,6 +1,7 @@
-import { renderExitSurvey, renderExitThanks, renderExitGifts } from "./exit-Cipw286I.js";
-import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-DyO49Qfh.js";
-import { renderTrigger } from "./trigger-BKbB40QM.js";
+import { fillHelpMessage, helpBannerHtml, helpWhatsappUrl } from "./help-D3iFXhKm.js";
+import { renderExitSurvey, renderExitThanks, renderExitGifts } from "./exit-DU8IVvSc.js";
+import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-DIYhUpCX.js";
+import { renderTrigger } from "./trigger-CtM88-se.js";
 let lastFocus = null;
 let lastSelected = null;
 let lastFormKey = "";
@@ -16,7 +17,7 @@ const PREVIEW_CSS = `
 .cod-field.cod-selected::before{content:attr(data-label);position:absolute;top:-9px;right:6px;z-index:2;
   background:#005bd3;color:#fff;font-size:10px;font-weight:600;padding:1px 6px;border-radius:4px}`;
 function renderPreview(host, fields, tokens, opts = {}) {
-  var _a, _b, _c, _d, _e, _f, _g, _h, _i;
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
   currentOnSelect = opts.onSelect;
   renderTriggerPreview(host, tokens, !!opts.showTrigger);
   const firstTime = !host.shadowRoot;
@@ -91,12 +92,29 @@ ${PREVIEW_CSS}`;
     }
     root.style.display = "";
   }
+  const form = root.querySelector(".cod-form");
+  let help = root.querySelector(".cod-help");
+  if (opts.help && form) {
+    const key = JSON.stringify(opts.help);
+    if (!help) {
+      help = document.createElement("div");
+      help.className = "cod-help cod-help-in";
+      form.appendChild(help);
+      window.setTimeout(() => help == null ? void 0 : help.scrollIntoView({ block: "end", behavior: "smooth" }), 250);
+    }
+    if (help.dataset.key !== key) {
+      help.dataset.key = key;
+      const msg = fillHelpMessage(opts.help.message, { producto: "Producto de ejemplo", nombre: "Ana", telefono: "809 555 1234", faltan: "Dirección" });
+      help.innerHTML = helpBannerHtml(opts.help, helpWhatsappUrl(opts.help.phone || "18095551234", msg));
+      (_h = help.querySelector(".cod-help-x")) == null ? void 0 : _h.addEventListener("click", (e) => e.preventDefault());
+    }
+  } else if (help) help.remove();
   if (opts.focus && opts.focus !== lastFocus) {
     const target = root.querySelector(opts.focus === "offers" ? ".cod-offers-slot" : ".cod-addons-slot");
     window.setTimeout(() => target == null ? void 0 : target.scrollIntoView({ block: "center", behavior: "smooth" }), 250);
   }
-  lastFocus = (_h = opts.focus) != null ? _h : null;
-  markSelection(root, fields, (_i = opts.selectedKey) != null ? _i : null);
+  lastFocus = (_i = opts.focus) != null ? _i : null;
+  markSelection(root, fields, (_j = opts.selectedKey) != null ? _j : null);
 }
 function buildForm(root, fields, tokens, opts) {
   var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
@@ -155,7 +173,9 @@ function buildForm(root, fields, tokens, opts) {
         purchaseEventName: "Purchase"
       },
       storefront: { autoPlace: true, floating: true, cartButton: true },
-      exitIntent: (_h = (_g = opts.exit) == null ? void 0 : _g.config) != null ? _h : EXIT_OFF
+      exitIntent: (_h = (_g = opts.exit) == null ? void 0 : _g.config) != null ? _h : EXIT_OFF,
+      // En la vista previa el banner se pone fijo (abajo), sin reglas.
+      helpBanner: HELP_OFF
     },
     offers: (_i = opts.offers) != null ? _i : [],
     addons: (_j = opts.addons) != null ? _j : [],
@@ -227,6 +247,16 @@ function renderTriggerPreview(host, tokens, show) {
   box.appendChild(slot);
   renderTrigger(slot, tokens.trigger, () => void 0);
 }
+const HELP_OFF = {
+  enabled: false,
+  rules: { failedSubmits: { enabled: false, times: 2 }, timeOnForm: { enabled: false, seconds: 60 } },
+  title: "",
+  text: "",
+  button: "",
+  phone: "",
+  message: "",
+  colors: { bg: "", title: "", text: "", buttonBg: "", buttonText: "" }
+};
 const EXIT_OFF = {
   offer: { enabled: false, title: "", text: "", gifts: [], button: "", decline: "", badge: "", colors: {} },
   survey: { enabled: false, title: "", text: "", options: [], allowComment: false, commentPlaceholder: "", button: "", thanks: "", colors: {} }

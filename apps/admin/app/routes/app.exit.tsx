@@ -474,7 +474,7 @@ function GiftCard({ g, i, total, open, onToggle, onChange, onMove, onDelete, onP
 }
 
 /** Colores de una pantalla. Vacío = el color del diseño del formulario. */
-function ColorSet<T extends Record<string, string>>({ title, value, onChange, items }: {
+export function ColorSet<T extends Record<string, string>>({ title, value, onChange, items }: {
   title: string; value: T; onChange: (v: T) => void; items: [keyof T & string, string, string][];
 }) {
   const custom = items.some(([k]) => value[k]);
@@ -499,7 +499,7 @@ function ColorSet<T extends Record<string, string>>({ title, value, onChange, it
 }
 
 /** Encendido / apagado de una pantalla. */
-function OnOff({ on, onChange, title, text }: { on: boolean; onChange: (v: boolean) => void; title: string; text: string }) {
+export function OnOff({ on, onChange, title, text }: { on: boolean; onChange: (v: boolean) => void; title: string; text: string }) {
   return (
     <Box padding="300" background="bg-surface-secondary" borderRadius="300">
       <InlineStack gap="300" wrap={false} blockAlign="start" align="space-between">
@@ -644,7 +644,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   );
 }
 
-const CSS = `
+export const CSS = `
 .cx-tabs{margin:-4px 0 14px}
 .cod-editor{display:grid;grid-template-columns:minmax(330px,440px) 1fr;gap:16px;align-items:start}
 .cod-editor-side{background:var(--p-color-bg-surface);border-radius:12px;box-shadow:0 1px 0 rgba(0,0,0,.07),0 0 0 1px rgba(0,0,0,.06);

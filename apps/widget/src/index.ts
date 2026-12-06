@@ -559,6 +559,15 @@ export class FormState {
   readonly startedAt = Date.now();
   /** Reloj interno que no cambia aunque la hora del celular esté mal. */
   readonly startedPerf = performance.now();
+  /** Veces que tocó «Finalizar pedido» y no se hizo el pedido (para «¿Necesitas ayuda?»). */
+  failedSubmits = 0;
+  private failListeners: ((missing: string[]) => void)[] = [];
+  onSubmitFail(fn: (missing: string[]) => void): void { this.failListeners.push(fn); }
+  /** `missing`: las claves de los campos que faltaron (vacío si falló el envío). */
+  submitFailed(missing: string[] = []): void {
+    this.failedSubmits += 1;
+    this.failListeners.forEach((fn) => { try { fn(missing); } catch { /* nunca bloquea */ } });
+  }
 
   constructor(readonly config: WidgetConfig) {
     // Se genera al ABRIR el formulario, no al enviarlo: un doble-tap en
@@ -744,6 +753,7 @@ async function submit(root: HTMLElement, config: WidgetConfig, state: FormState)
     errBox.textContent =
       e instanceof ApiError ? e.message : 'No pudimos enviar tu pedido. Inténtalo de nuevo.';
     errBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    state.submitFailed();
   }
 }
 

@@ -397,6 +397,38 @@ export const ExitIntentSchema = z.preprocess(asObject, z.object({
 }));
 export type ExitIntent = z.infer<typeof ExitIntentSchema>;
 
+/* ─────────────── Ayuda por WhatsApp ───────────────
+ * Banner «¿Necesitas ayuda?» dentro del formulario, para quien se traba
+ * llenándolo: lleva a un chat de WhatsApp con un mensaje ya escrito. */
+export const HelpBannerSchema = z.preprocess(asObject, z.object({
+  enabled: z.boolean().catch(false).default(false),
+  /** Reglas: sale apenas se cumpla UNA de las que estén encendidas. */
+  rules: z.preprocess(asObject, z.object({
+    /** Tocó «Finalizar pedido» y no se hizo el pedido (le falta un dato o el pedido falló). */
+    failedSubmits: z.preprocess(asObject, z.object({
+      enabled: z.boolean().catch(true).default(true),
+      times: z.number().int().min(1).max(10).catch(2).default(2),
+    })),
+    /** Lleva este tiempo con el formulario abierto sin pedir. */
+    timeOnForm: z.preprocess(asObject, z.object({
+      enabled: z.boolean().catch(false).default(false),
+      seconds: z.number().int().min(10).max(1800).catch(60).default(60),
+    })),
+  })),
+  title: z.string().max(80).catch('¿Necesitas ayuda?').default('¿Necesitas ayuda?'),
+  text: z.string().max(240).catch('').default('Escríbenos por WhatsApp y te ayudamos a realizar tu pedido.'),
+  button: z.string().max(40).catch('Escribir por WhatsApp').default('Escribir por WhatsApp'),
+  /** Número con código de país, solo dígitos (18095551234). Vacío = el de «Después del pedido». */
+  phone: z.string().max(20).transform((v) => v.replace(/\D/g, '')).catch('').default(''),
+  /** Mensaje ya escrito. Variables: {producto} {nombre} {telefono} {faltan}. */
+  message: z.string().max(500).catch('Hola, necesito ayuda para hacer mi pedido de {producto}.')
+    .default('Hola, necesito ayuda para hacer mi pedido de {producto}.'),
+  colors: z.preprocess(asObject, z.object({
+    bg: exitColor, title: exitColor, text: exitColor, buttonBg: exitColor, buttonText: exitColor,
+  })),
+}));
+export type HelpBanner = z.infer<typeof HelpBannerSchema>;
+
 /** Lo que manda el formulario: vio la oferta, la aceptó o contestó la encuesta. */
 export const ExitEventRequestSchema = z.object({
   formId: z.string().max(64),
@@ -444,6 +476,8 @@ export const ShopSettingsSchema = z.object({
   }).default({}),
   /** Antes de irse: oferta y encuesta al cerrar el formulario sin pedir. */
   exitIntent: ExitIntentSchema,
+  /** Banner «¿Necesitas ayuda?» con enlace a WhatsApp. */
+  helpBanner: HelpBannerSchema,
 });
 export type ShopSettings = z.infer<typeof ShopSettingsSchema>;
 

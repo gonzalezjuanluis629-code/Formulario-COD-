@@ -1,4 +1,5 @@
-import type { Addon, ExitIntent, Field, Offer, ThemeTokens, WidgetConfig } from '@cod/contracts';
+import type { Addon, ExitIntent, Field, HelpBanner, Offer, ThemeTokens, WidgetConfig } from '@cod/contracts';
+import { fillHelpMessage, helpBannerHtml, helpWhatsappUrl } from './ui/help';
 import { renderExitGifts, renderExitSurvey, renderExitThanks } from './ui/exit';
 import { tokensToCss } from './core/theme';
 import { renderForm } from './ui/form';
@@ -25,6 +26,8 @@ export interface PreviewOptions {
   focus?: 'offers' | 'addons' | null;
   /** «Antes de irte»: muestra esa pantalla en lugar del formulario. */
   exit?: { screen: 'offer' | 'survey' | 'thanks'; config: ExitIntent } | null;
+  /** «¿Necesitas ayuda?»: muestra el banner abajo del formulario, como en la tienda. */
+  help?: HelpBanner | null;
 }
 
 let lastFocus: string | null = null;
@@ -111,6 +114,25 @@ export function renderPreview(host: HTMLElement, fields: Field[], tokens: ThemeT
     root.style.display = '';
   }
 
+  // «¿Necesitas ayuda?»: el banner tal cual sale en la tienda, abajo del formulario.
+  const form = root.querySelector<HTMLElement>('.cod-form');
+  let help = root.querySelector<HTMLElement>('.cod-help');
+  if (opts.help && form) {
+    const key = JSON.stringify(opts.help);
+    if (!help) {
+      help = document.createElement('div');
+      help.className = 'cod-help cod-help-in';
+      form.appendChild(help);
+      window.setTimeout(() => help?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 250);
+    }
+    if (help.dataset.key !== key) {
+      help.dataset.key = key;
+      const msg = fillHelpMessage(opts.help.message, { producto: 'Producto de ejemplo', nombre: 'Ana', telefono: '809 555 1234', faltan: 'Dirección' });
+      help.innerHTML = helpBannerHtml(opts.help, helpWhatsappUrl(opts.help.phone || '18095551234', msg));
+      help.querySelector('.cod-help-x')?.addEventListener('click', (e) => e.preventDefault());
+    }
+  } else if (help) help.remove();
+
   // Lleva la vista a las ofertas o a los extras cuando se están editando.
   if (opts.focus && opts.focus !== lastFocus) {
     const target = root.querySelector(opts.focus === 'offers' ? '.cod-offers-slot' : '.cod-addons-slot');
@@ -158,6 +180,8 @@ function buildForm(root: HTMLElement, fields: Field[], tokens: ThemeTokens, opts
       },
       storefront: { autoPlace: true, floating: true, cartButton: true },
       exitIntent: opts.exit?.config ?? EXIT_OFF,
+      // En la vista previa el banner se pone fijo (abajo), sin reglas.
+      helpBanner: HELP_OFF,
     },
     offers: opts.offers ?? [],
     addons: opts.addons ?? [],
@@ -234,7 +258,14 @@ function renderTriggerPreview(host: HTMLElement, tokens: ThemeTokens, show: bool
   renderTrigger(slot, tokens.trigger, () => undefined);
 }
 
-/** Sin «Antes de irte» (la vista previa del formulario normal). */
+/** Sin «¿Necesitas ayuda?» en el formulario de la vista previa (el aviso se pinta aparte). */
+const HELP_OFF: HelpBanner = {
+  enabled: false,
+  rules: { failedSubmits: { enabled: false, times: 2 }, timeOnForm: { enabled: false, seconds: 60 } },
+  title: '', text: '', button: '', phone: '', message: '',
+  colors: { bg: '', title: '', text: '', buttonBg: '', buttonText: '' },
+};
+
 const EXIT_OFF: ExitIntent = {
   offer: { enabled: false, title: '', text: '', gifts: [], button: '', decline: '', badge: '', colors: {} as ExitIntent['offer']['colors'] },
   survey: { enabled: false, title: '', text: '', options: [], allowComment: false, commentPlaceholder: '', button: '', thanks: '', colors: {} as ExitIntent['survey']['colors'] },
