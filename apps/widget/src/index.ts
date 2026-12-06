@@ -647,6 +647,12 @@ export class FormState {
     return q;
   }
 
+  /** Solo pregunta si un código es válido, sin aplicarlo ni cambiar el precio. */
+  async checkDiscount(code: string): Promise<boolean> {
+    const q = await this.quoter(this.quoteInput(code));
+    return !!q.appliedDiscount;
+  }
+
   /** Cotización de ahora (para «Valor RD$X» de los regalos). */
   async currentQuote(): Promise<QuoteResponse | null> {
     return this.quote ?? this.quoter(this.quoteInput()).catch(() => null);

@@ -152,7 +152,7 @@ function renderDiscount(f: Field, config: WidgetConfig, state: FormState, onChan
     <div class="cod-discount">
       <input type="text" id="${id}" autocomplete="off" autocapitalize="characters" spellcheck="false"
         placeholder="${esc(f.placeholder || 'Escribe tu código')}">
-      <button type="button" class="cod-discount-btn${config.tokens.applyDepth ? ' cod-depth' : ''}">${esc(f.content || 'Aplicar')}</button>
+      <button type="button" class="cod-discount-btn cod-discount-off${config.tokens.applyDepth ? ' cod-depth' : ''}" aria-disabled="true">${esc(f.content || 'Aplicar')}</button>
     </div>
     <span class="cod-discount-ok" hidden></span>
     ${f.help ? `<span class="cod-help">${esc(f.help)}</span>` : ''}
@@ -164,12 +164,35 @@ function renderDiscount(f: Field, config: WidgetConfig, state: FormState, onChan
   const label = f.content || 'Aplicar';
   let applied = false;
 
+  // «Aplicar» se ve apagado (gris) hasta que lo escrito sea un código válido,
+  // para que nadie lo confunda con «Finalizar pedido». Se comprueba en el
+  // servidor sin aplicarlo, un momento después de dejar de escribir.
+  const setReady = (ready: boolean) => {
+    btn.classList.toggle('cod-discount-off', !ready);
+    btn.setAttribute('aria-disabled', ready ? 'false' : 'true');
+  };
+  let checkTimer = 0;
+  let checkSeq = 0;
+  const scheduleCheck = () => {
+    window.clearTimeout(checkTimer);
+    const seq = ++checkSeq;
+    setReady(false);
+    const code = input.value.trim();
+    if (!code || applied) return;
+    checkTimer = window.setTimeout(() => {
+      state.checkDiscount(code)
+        .then((ok) => { if (seq === checkSeq && !applied) setReady(ok); })
+        .catch(() => { if (seq === checkSeq && !applied) setReady(true); /* sin conexión: que pueda intentarlo */ });
+    }, 450);
+  };
+
   const reset = () => {
     applied = false;
     input.disabled = false;
     btn.textContent = label;
     okEl.hidden = true;
     delete state.values[f.key];
+    scheduleCheck();
   };
 
   const apply = async () => {
@@ -192,6 +215,9 @@ function renderDiscount(f: Field, config: WidgetConfig, state: FormState, onChan
         setError(wrap, 'Este código no es válido o ya caducó.');
       } else {
         applied = true;
+        window.clearTimeout(checkTimer);
+        checkSeq++;
+        setReady(true);
         input.disabled = true;
         btn.textContent = 'Quitar';
         state.values[f.key] = q.appliedDiscount.code;
@@ -219,7 +245,7 @@ function renderDiscount(f: Field, config: WidgetConfig, state: FormState, onChan
     input.blur();
     wrap.closest('form')?.querySelector<HTMLButtonElement>('.cod-submit')?.click();
   });
-  input.addEventListener('input', () => clearError(wrap));
+  input.addEventListener('input', () => { clearError(wrap); scheduleCheck(); });
   return wrap;
 }
 

@@ -105,6 +105,8 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,
 .cod-discount-btn{flex-shrink:0;padding:0 16px;border:0;border-radius:var(--cod-radius);background:var(--cod-apply-bg,var(--cod-text));
   color:var(--cod-apply-color,var(--cod-surface));font:inherit;font-weight:600;font-size:13px;cursor:pointer}
 .cod-discount-btn:disabled{opacity:.6;cursor:default}
+.cod-discount-btn.cod-discount-off{background:color-mix(in srgb,var(--cod-text) 10%,var(--cod-surface,#fff));background-image:none;
+  color:color-mix(in srgb,var(--cod-text) 38%,var(--cod-surface,#fff));box-shadow:none;cursor:default}
 .cod-discount-ok{display:block;margin-top:5px;font-size:12px;font-weight:600;color:var(--cod-ok)}
 .cod-choices{display:grid;gap:7px}
 .cod-field .cod-choice{display:flex;align-items:center;gap:9px;margin:0;padding:10px 12px;cursor:pointer;
