@@ -25,6 +25,7 @@ export interface MountOptions {
 
 export async function mount(opts: MountOptions): Promise<void> {
   const host = opts.container;
+  showHost(host);
   const shadow = host.attachShadow({ mode: 'open' });
 
   const style = document.createElement('style');
@@ -193,6 +194,16 @@ function renderCartInto(mountRoot: HTMLElement, config: WidgetConfig): void {
   }).catch(() => {
     if (mountRoot.isConnected) mountRoot.innerHTML = '<div class="cod-form-error" role="alert">No pudimos leer tu carrito. Recarga la página e inténtalo de nuevo.</div>';
   });
+}
+
+/**
+ * El botón y el formulario se dibujan por dentro (Shadow DOM), así que para el
+ * tema su contenedor está «vacío». Hay temas que esconden todo lo vacío
+ * (`div:empty { display: none }`) y el botón pegado no se veía. Se fuerza a
+ * mostrarse, salvo que ya tenga su propio display (flotante, carrito vacío).
+ */
+function showHost(el: HTMLElement): void {
+  if (!el.style.display) el.style.setProperty('display', 'block', 'important');
 }
 
 /** Formularios o botones puestos en la página (no flotantes). */
@@ -380,7 +391,7 @@ function openModal(shadow: ShadowRoot | null, config: WidgetConfig, renderInto: 
   document.querySelectorAll('[data-cod-modal]').forEach((el) => el.remove());
   const portal = document.createElement('div');
   portal.setAttribute('data-cod-modal', '');
-  portal.style.cssText = 'position:fixed;inset:0;z-index:2147483600;';
+  portal.style.cssText = 'position:fixed;inset:0;z-index:2147483600;display:block !important;';
   const pshadow = portal.attachShadow({ mode: 'open' });
   // Los mismos estilos (y colores del diseño) que el botón que la abrió.
   if (shadow) shadow.querySelectorAll('style').forEach((st) => pshadow.appendChild(st.cloneNode(true)));
@@ -1166,6 +1177,8 @@ function findBuyAnchor(variant: string): HTMLElement | null {
 }
 
 function boot() {
+  // Antes de decidir si hay un bloque pegado a mano: que el tema no lo esconda por «vacío».
+  document.querySelectorAll<HTMLElement>('[data-cod-form]:not([data-cod-mounted])').forEach(showHost);
   autoPlace();
   document.querySelectorAll<HTMLElement>('[data-cod-form]:not([data-cod-mounted])').forEach((el) => {
     el.dataset.codMounted = '1';
