@@ -11,6 +11,7 @@ export default [
   route("figui-api/session", "routes/figui-api.session.ts"),
   route("figui-api/client-error", "routes/figui-api.client-error.ts"),
   route("figui-api/token", "routes/figui-api.token.ts"),
+  route("figui-api/leads", "routes/figui-api.leads.ts"),
   // El mismo editor, abierto desde Figui (sin Shopify App Bridge).
   route("figui", "routes/figui.tsx", [
     index("routes/app.forms._index.tsx", { id: "figui-forms-index" }),

@@ -56,6 +56,8 @@ export const FieldSchema = z.object({
   conditions: z.array(ConditionSchema).default([]),
   /** Contenido para bloques no-input (heading, html, image…). */
   content: z.string().default(''),
+  /** Sale DEBAJO del botón «Finalizar pedido» (un texto de garantía, una nota…). */
+  belowSubmit: z.boolean().optional(),
   /**
    * Aspecto del texto: títulos, subtítulos y párrafos (icono, color, alineación,
    * tamaño) y, en los campos, el icono y el color de su título.
@@ -441,6 +443,27 @@ export const ExitEventRequestSchema = z.object({
   product: z.string().max(200).optional(),
 });
 export type ExitEventRequest = z.infer<typeof ExitEventRequestSchema>;
+
+/**
+ * Pedido abandonado: el formulario manda nombre y WhatsApp apenas el número
+ * está completo, aunque el cliente no envíe el pedido.
+ */
+export const LeadRequestSchema = z.object({
+  formId: z.string().max(64),
+  /** La misma clave del pedido (idempotencyKey): si lo envía, el contacto queda como enviado. */
+  sessionId: z.string().uuid(),
+  phone: z.string().max(30),
+  name: z.string().max(120).optional(),
+  province: z.string().max(120).optional(),
+  city: z.string().max(120).optional(),
+  address: z.string().max(300).optional(),
+  product: z.string().max(200).optional(),
+  variantId: z.string().max(64).optional(),
+  qty: z.number().int().min(1).max(50).optional(),
+  totalCents: z.number().int().min(0).optional(),
+  currency: z.string().max(8).optional(),
+});
+export type LeadRequest = z.infer<typeof LeadRequestSchema>;
 
 export const ShopSettingsSchema = z.object({
   /** Página de gracias del TEMA. Nunca una URL fija en el código. */

@@ -48,6 +48,7 @@ export function renderForm(
             : ''}
         <span class="cod-spinner" aria-hidden="true"></span>
       </button>
+      <div class="cod-fields cod-fields-below"></div>
     </form>`;
 
   const form = root.querySelector<HTMLFormElement>('.cod-form')!;
@@ -60,7 +61,10 @@ export function renderForm(
   state.onVariantChange(() => { offersSlot.innerHTML = ''; renderOffers(offersSlot, config, state, () => update(root, state)); });
 
   const fields = [...config.fields].sort((a, b) => a.order - b.order);
-  for (const f of fields) box.appendChild(renderField(f, config, state, () => update(root, state)));
+  // Lo marcado «debajo del botón» va después de «Finalizar pedido».
+  const below = root.querySelector<HTMLElement>('.cod-fields-below')!;
+  for (const f of fields) (f.belowSubmit ? below : box).appendChild(renderField(f, config, state, () => update(root, state)));
+  if (!below.childElementCount) below.remove();
 
   // Order bumps / upsells / downsells, entre los campos y el botón.
   if (config.addons.length) {
@@ -364,6 +368,7 @@ function renderField(
     }
     clearError(wrap);
     onChange();
+    state.captureLead(); // pedido abandonado: guarda el contacto si el WhatsApp ya está completo
   });
 
   input.addEventListener('blur', () => {

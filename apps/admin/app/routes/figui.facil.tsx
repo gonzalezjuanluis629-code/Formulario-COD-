@@ -32,6 +32,22 @@ const Ic = ({ s: S, size = 20 }: { s: Ico; size?: number }) => <S className="ef-
 
 /** El orden real de cada dato es `order` (lo usa la vista previa y el formulario): se rehace en cada cambio. */
 const reindex = (list: Field[]) => list.map((f, i) => (f.order === i + 1 ? f : { ...f, order: i + 1 }));
+/** Primero lo que va arriba del botón «Finalizar pedido» y luego lo que va debajo (mismo orden). */
+const arrange = (list: Field[]) => [...list.filter((f) => !f.belowSubmit), ...list.filter((f) => f.belowSubmit)];
+/** Fila fija del botón «Finalizar pedido» en la lista: lo que quede debajo sale debajo del botón. */
+const SUBMIT_ROW = '__submit__';
+/** Rehace la lista a partir del orden que se ve (con la fila del botón en medio). */
+const fromOrder = (list: Field[], ids: string[]) => {
+  const at = ids.indexOf(SUBMIT_ROW);
+  const byKey = new Map(list.map((f) => [f.key, f]));
+  return reindex(ids.flatMap((id, i) => {
+    const f = byKey.get(id);
+    if (!f) return [];
+    const below = i > at;
+    return [Boolean(f.belowSubmit) === below ? f : { ...f, belowSubmit: below }];
+  }));
+};
+const shownIds = (list: Field[]) => [...list.filter((f) => !f.belowSubmit).map((f) => f.key), SUBMIT_ROW, ...list.filter((f) => f.belowSubmit).map((f) => f.key)];
 
 /** Fila que se arrastra para cambiar el orden (solo desde el asa, para no estorbar al escribir). */
 function SortableRow({ id, className, children }: { id: string; className: string; children: (handle: HTMLAttributes<HTMLElement>) => ReactNode }) {
@@ -298,7 +314,7 @@ const COLORS = ['#111111', '#16a34a', '#2563eb', '#dc2626', '#ea580c', '#7c3aed'
 export default function EditorFacil() {
   const data = useLoaderData<typeof loader>();
   const fetcher = useFetcher<Result>();
-  const [fields, setFields] = useState<Field[]>(() => reindex(data.fields));
+  const [fields, setFields] = useState<Field[]>(() => reindex(arrange([...data.fields].sort((a, b) => a.order - b.order))));
   // Todo el diseño en un solo objeto: lo usan los controles fáciles y el panel de diseño completo.
   const [tok, setTokRaw] = useState<ThemeTokens>(data.tokens);
   const upTok = (fn: (t: ThemeTokens) => ThemeTokens) => { setTokRaw(fn); setDirty(true); };
@@ -347,8 +363,15 @@ export default function EditorFacil() {
 
   const touch = () => setDirty(true);
   const setField = (i: number, p: Partial<Field>) => { setFields((l) => l.map((f, j) => (j === i ? { ...f, ...p } : f))); touch(); };
+  // Subir / Bajar: pasa también por encima o por debajo del botón «Finalizar pedido».
   const move = (i: number, d: -1 | 1) => {
-    setFields((l) => { const j = i + d; if (j < 0 || j >= l.length) return l; return reindex(arrayMove(l, i, j)); });
+    setFields((l) => {
+      const ids = shownIds(l);
+      const from = ids.indexOf(l[i]?.key ?? '');
+      const to = from + d;
+      if (from < 0 || to < 0 || to >= ids.length) return l;
+      return fromOrder(l, arrayMove(ids, from, to));
+    });
     touch();
   };
   const remove = (i: number) => { setFields((l) => reindex(l.filter((_, j) => j !== i))); touch(); };
@@ -361,13 +384,14 @@ export default function EditorFacil() {
     const { active, over } = e;
     if (!over || active.id === over.id) return;
     setFields((l) => {
-      const from = l.findIndex((f) => f.key === active.id);
-      const to = l.findIndex((f) => f.key === over.id);
-      return from < 0 || to < 0 ? l : reindex(arrayMove(l, from, to));
+      const ids = shownIds(l);
+      const from = ids.indexOf(String(active.id));
+      const to = ids.indexOf(String(over.id));
+      return from < 0 || to < 0 ? l : fromOrder(l, arrayMove(ids, from, to));
     });
     touch();
   };
-  const add = (make: (o: number) => Field) => { const f = make(fields.length + 1); setFields((l) => reindex([...l, f])); setAddOpen(false); touch(); window.setTimeout(() => document.querySelector(`[data-fkey="${f.key}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); };
+  const add = (make: (o: number) => Field) => { const f = make(fields.length + 1); setFields((l) => reindex(arrange([...l, f]))); setAddOpen(false); touch(); window.setTimeout(() => document.querySelector(`[data-fkey="${f.key}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); };
 
   const addProduct = async () => {
     const picked = await pickResources({ type: 'product' });
@@ -426,9 +450,28 @@ export default function EditorFacil() {
               </div>
             )}
             <DndContext id="ef-fields-dnd" sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-            <SortableContext items={fields.map((f) => f.key)} strategy={verticalListSortingStrategy}>
+            <SortableContext items={shownIds(fields)} strategy={verticalListSortingStrategy}>
             <ul className="ef-fields">
-              {fields.map((f, i) => {
+              {shownIds(fields).map((id) => {
+                if (id === SUBMIT_ROW) {
+                  const hasBelow = fields.some((x) => x.belowSubmit);
+                  return (
+                    <SortableRow key={id} id={id} className="ef-field ef-submitrow">{(handle) => (<>
+                      <button type="button" className="ef-grip" aria-label="Arrastrar el botón para cambiar lo que va debajo" title="Arrastra para cambiar el orden" {...handle}>
+                        <Ic s={DragHandleIcon} />
+                      </button>
+                      <div className="ef-main">
+                        <span className="ef-kind">Botón para confirmar el pedido</span>
+                        <span className="ef-submitpv" style={{ background: tok.submit.bg || '#111', color: tok.submit.color || '#fff' }}>{submitText || 'Finalizar pedido'}</span>
+                        <span className="ef-submithint">{hasBelow
+                          ? 'Lo que está debajo de esta fila sale debajo del botón en el formulario.'
+                          : 'Arrastra aquí debajo un texto, una imagen o lo que quieras para que salga debajo del botón.'}</span>
+                      </div>
+                    </>)}</SortableRow>
+                  );
+                }
+                const i = fields.findIndex((x) => x.key === id);
+                const f = fields[i]!;
                 const isContent = CONTENT_TYPES.includes(f.type);
                 const isCheck = f.type === 'checkbox';
                 const usesContent = isContent || isCheck;
@@ -475,7 +518,7 @@ export default function EditorFacil() {
                       {open && (
                         <div className="ef-detail">
                           <FieldSettings field={f} allFields={fields}
-                            onChange={(nf) => { setFields((l) => l.map((x) => (x.key === f.key ? nf : x))); if (nf.key !== f.key) setOpenKey(nf.key); touch(); }}
+                            onChange={(nf) => { setFields((l) => reindex(arrange(l.map((x) => (x.key === f.key ? nf : x))))); if (nf.key !== f.key) setOpenKey(nf.key); touch(); }}
                             onBack={() => setOpenKey(null)}
                             onRemove={() => { setOpenKey(null); remove(i); }}
                             onMove={(d) => move(i, d)}
@@ -799,6 +842,9 @@ const CSS = `
 .ef-fields{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
 .ef-field{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:14px;padding:10px;background:var(--soft-grad);box-shadow:var(--soft-shadow)}
 .ef-field.off{opacity:.55}
+.ef-submitrow{border-style:dashed;background:transparent;box-shadow:none}
+.ef-submitpv{display:flex;align-items:center;justify-content:center;height:42px;margin-top:6px;border-radius:11px;font-size:15px;font-weight:700;box-shadow:0 1px 2px rgba(16,24,40,.12);pointer-events:none}
+.ef-submithint{display:block;margin-top:7px;font-size:13px;color:var(--muted,#667085);line-height:1.35}
 .ef-grip{display:grid;place-items:center;flex:none;width:34px;min-height:44px;align-self:stretch;border:1px solid var(--line);border-radius:10px;background:var(--soft-grad);box-shadow:var(--soft-shadow);color:#667085;cursor:grab;touch-action:none;padding:0}
 .ef-grip:hover{box-shadow:var(--soft-shadow-hover);color:#344054}
 .ef-grip:active{cursor:grabbing}

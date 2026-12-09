@@ -1,4 +1,4 @@
-import type { WidgetConfig, QuoteResponse, SubmitRequest, SubmitResponse, ReverseGeocodeResponse } from '@cod/contracts';
+import type { WidgetConfig, QuoteResponse, SubmitRequest, SubmitResponse, ReverseGeocodeResponse, LeadRequest } from '@cod/contracts';
 
 /**
  * Todo pasa por el App Proxy de Shopify (/apps/cod/*).
@@ -117,6 +117,13 @@ export const api = {
       }
     } catch { /* cae al fetch */ }
     void fetch(url('/track'), { method: 'POST', headers: { 'Content-Type': DIRECT ? 'text/plain;charset=UTF-8' : 'application/json' }, body, keepalive: true });
+  },
+
+  /** Pedido abandonado: nombre y WhatsApp apenas el número está completo. Sin esperar respuesta. */
+  lead: (body: LeadRequest) => {
+    try {
+      void fetch(url('/lead'), { method: 'POST', headers: { 'Content-Type': DIRECT ? 'text/plain;charset=UTF-8' : 'application/json' }, body: JSON.stringify(body), keepalive: true }).catch(() => undefined);
+    } catch { /* no bloquea al cliente */ }
   },
 
   /** «Antes de irse»: vio/aceptó la oferta, vio/contestó la encuesta. Sin esperar respuesta. */

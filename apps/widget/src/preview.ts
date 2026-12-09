@@ -189,6 +189,7 @@ function buildForm(root: HTMLElement, fields: Field[], tokens: ThemeTokens, opts
   };
 
   const state = new FormState(config);
+  state.captureLeads = false; // la vista previa no guarda contactos
   // Sin tienda detrás: precio de ejemplo y cualquier código vale un 10 % de muestra.
   state.quoter = async (r) => quote({
     qty: r.qty,

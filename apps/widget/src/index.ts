@@ -580,6 +580,37 @@ export class FormState {
     this.failListeners.forEach((fn) => { try { fn(missing); } catch { /* nunca bloquea */ } });
   }
 
+  /** Pedido abandonado: se apaga en la vista previa del panel (nada se guarda). */
+  captureLeads = true;
+  private leadSent = '';
+  private leadTimer = 0;
+  /**
+   * Pedido abandonado: apenas el WhatsApp está completo se guarda el contacto
+   * (aunque no envíe el pedido). Si después corrige el nombre, el número o la
+   * dirección, se manda de nuevo (vale lo último). Espera 1 s sin escribir.
+   */
+  captureLead(): void {
+    if (!this.captureLeads) return;
+    const digits = (this.values.phone ?? '').replace(/\D/g, '');
+    if (digits.length < 10) return;
+    const v = this.values;
+    const name = (v.fullName || [v.firstName, v.lastName].filter(Boolean).join(' ')).trim();
+    const body = {
+      formId: this.config.formId, sessionId: this.idempotencyKey, phone: v.phone, name: name || undefined,
+      province: (v.province || v.provinceCode || '').trim() || undefined, city: (v.city || v.municipality || '').trim() || undefined,
+      address: (v.address || v.street || '').trim() || undefined,
+      product: this.config.product.title, variantId: this.variantId, qty: this.qty,
+      totalCents: this.quote?.totalCents ?? this.unitPriceCents * this.qty, currency: this.quote?.currency,
+    };
+    const key = JSON.stringify([body.phone, body.name, body.province, body.city, body.address]);
+    if (key === this.leadSent) return;
+    clearTimeout(this.leadTimer);
+    this.leadTimer = window.setTimeout(() => {
+      this.leadSent = key;
+      try { api.lead(body); } catch { /* nunca bloquea */ }
+    }, 1000);
+  }
+
   constructor(readonly config: WidgetConfig) {
     // Se genera al ABRIR el formulario, no al enviarlo: un doble-tap en
     // "Finalizar" manda la misma clave y el backend devuelve el mismo pedido.

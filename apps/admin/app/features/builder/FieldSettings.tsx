@@ -204,6 +204,10 @@ export function FieldSettings({
         </BlockStack>
       )}
 
+      <Checkbox label="Ponerlo debajo del botón «Finalizar pedido»" checked={Boolean(field.belowSubmit)}
+        onChange={(v) => onChange({ ...field, belowSubmit: v })}
+        helpText="Por ejemplo un texto de garantía o «Pagas al recibir» justo debajo del botón." />
+
       <Divider />
 
       <Button variant="plain" disclosure={more ? 'up' : 'down'} onClick={() => setMore((v) => !v)}>

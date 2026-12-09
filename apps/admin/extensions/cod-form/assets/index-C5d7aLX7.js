@@ -94,6 +94,13 @@ const api = {
     }
     void fetch(url("/track"), { method: "POST", headers: { "Content-Type": DIRECT ? "text/plain;charset=UTF-8" : "application/json" }, body, keepalive: true });
   },
+  /** Pedido abandonado: nombre y WhatsApp apenas el número está completo. Sin esperar respuesta. */
+  lead: (body) => {
+    try {
+      void fetch(url("/lead"), { method: "POST", headers: { "Content-Type": DIRECT ? "text/plain;charset=UTF-8" : "application/json" }, body: JSON.stringify(body), keepalive: true }).catch(() => void 0);
+    } catch {
+    }
+  },
   /** «Antes de irse»: vio/aceptó la oferta, vio/contestó la encuesta. Sin esperar respuesta. */
   exit: (ev) => {
     const body = JSON.stringify(ev);
@@ -961,6 +968,7 @@ function renderForm(root, config, state, handlers) {
         ${config.tokens.submit.iconType === "svg" && config.tokens.submit.iconName ? `<span class="cod-submit-icon cod-ico">${buttonIconSvg(config.tokens.submit.iconName, "cod-ico-svg")}</span>` : config.tokens.submit.iconType === "emoji" ? `<span class="cod-submit-icon">${esc(config.tokens.submit.icon)}</span>` : ""}
         <span class="cod-spinner" aria-hidden="true"></span>
       </button>
+      <div class="cod-fields cod-fields-below"></div>
     </form>`;
   const form = root.querySelector(".cod-form");
   const box = root.querySelector(".cod-fields");
@@ -972,9 +980,11 @@ function renderForm(root, config, state, handlers) {
     renderOffers(offersSlot, config, state, () => update(root, state));
   });
   const fields = [...config.fields].sort((a, b) => a.order - b.order);
-  for (const f of fields) box.appendChild(renderField(f, config, state, () => update(root, state)));
+  const below = root.querySelector(".cod-fields-below");
+  for (const f of fields) (f.belowSubmit ? below : box).appendChild(renderField(f, config, state, () => update(root, state)));
+  if (!below.childElementCount) below.remove();
   if (config.addons.length) {
-    void import("./addons-JljHdKAF.js").then(({ renderAddons }) => {
+    void import("./addons-o1jU6a4-.js").then(({ renderAddons }) => {
       renderAddons(root.querySelector(".cod-addons-slot"), config, state, () => update(root, state));
     });
   }
@@ -1262,6 +1272,7 @@ function renderField(f, config, state, onChange) {
     }
     clearError(wrap);
     onChange();
+    state.captureLead();
   });
   input.addEventListener("blur", () => {
     var _a3;
@@ -1317,7 +1328,7 @@ function repaintOffers(root, state) {
   }
   const addonsSlot = root.querySelector(".cod-addons-slot");
   if (addonsSlot && config.addons.length) {
-    void import("./addons-JljHdKAF.js").then(({ renderAddons }) => {
+    void import("./addons-o1jU6a4-.js").then(({ renderAddons }) => {
       addonsSlot.innerHTML = "";
       renderAddons(addonsSlot, config, state, () => update(root, state));
     });
@@ -1367,6 +1378,7 @@ const CSS = `
   transition:width .6s var(--cod-ease)}
 
 .cod-fields{display:grid;grid-template-columns:repeat(12,1fr);gap:var(--cod-gap)}
+.cod-fields-below{margin-top:12px}
 .cod-field{grid-column:span 12;animation:cod-in .22s var(--cod-ease) both}
 /* En la ventana ya entra todo junto: los campos no se animan uno a uno (más fluido en el móvil). */
 .cod-modal .cod-field{animation:none}
@@ -1770,6 +1782,7 @@ ${cardAnimationCss("cod-card", '.cod-bump-on,.cod-upsell-on,.cod-offer[aria-chec
 async function mount(opts) {
   var _a2;
   const host = opts.container;
+  showHost(host);
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
   shadow.appendChild(style);
@@ -1777,7 +1790,7 @@ async function mount(opts) {
   root.className = "cod-root";
   shadow.appendChild(root);
   root.innerHTML = `<div class="cod-skeleton"><span></span><span></span><span></span></div>`;
-  if (host.dataset.mode !== "embedded") void import("./trigger-CtM88-se.js").catch(() => void 0);
+  if (host.dataset.mode !== "embedded") void import("./trigger-3Yiuadqq.js").catch(() => void 0);
   let config;
   try {
     config = await api.config(opts.productId, opts.variantId);
@@ -1840,7 +1853,7 @@ ${config.tokens.customCss}`;
   };
   const mode = isCart ? "popup" : host.dataset.mode === "popup" || host.dataset.mode === "embedded" ? host.dataset.mode : config.displayMode === "POPUP" ? "popup" : "embedded";
   if (mode === "popup") {
-    const { renderTrigger } = await import("./trigger-CtM88-se.js");
+    const { renderTrigger } = await import("./trigger-3Yiuadqq.js");
     root.innerHTML = "";
     root.classList.add("cod-root-trigger");
     const floating = host.dataset.floating === "true";
@@ -1884,7 +1897,7 @@ function preloadParts(config) {
   if (preloaded) return;
   preloaded = true;
   const go = () => {
-    if (config.addons.length) void import("./addons-JljHdKAF.js").catch(() => void 0);
+    if (config.addons.length) void import("./addons-o1jU6a4-.js").catch(() => void 0);
     if (config.fields.some((f) => f.type === "location")) {
       void import("./map-BOUckXBW.js").catch(() => void 0);
       try {
@@ -1921,6 +1934,9 @@ function renderCartInto(mountRoot, config) {
   }).catch(() => {
     if (mountRoot.isConnected) mountRoot.innerHTML = '<div class="cod-form-error" role="alert">No pudimos leer tu carrito. Recarga la página e inténtalo de nuevo.</div>';
   });
+}
+function showHost(el) {
+  if (!el.style.display) el.style.setProperty("display", "block", "important");
 }
 function inlineHosts() {
   return [...document.querySelectorAll("[data-cod-form]")].filter((el) => el.dataset.floating !== "true");
@@ -2079,7 +2095,7 @@ function openModal(shadow, config, renderInto, keepKey) {
   document.querySelectorAll("[data-cod-modal]").forEach((el) => el.remove());
   const portal = document.createElement("div");
   portal.setAttribute("data-cod-modal", "");
-  portal.style.cssText = "position:fixed;inset:0;z-index:2147483600;";
+  portal.style.cssText = "position:fixed;inset:0;z-index:2147483600;display:block !important;";
   const pshadow = portal.attachShadow({ mode: "open" });
   if (shadow) shadow.querySelectorAll("style").forEach((st) => pshadow.appendChild(st.cloneNode(true)));
   else {
@@ -2203,7 +2219,7 @@ ${config.tokens.customCss}`;
     layer.className = "cod-root cod-exit-layer";
     layer.hidden = true;
     body.insertBefore(layer, formRoot);
-    void import("./exit-DU8IVvSc.js").then(({ createExitFlow }) => {
+    void import("./exit-BYS3otYr.js").then(({ createExitFlow }) => {
       if (closed) return;
       exitFlow = createExitFlow({
         cfg: exitCfg,
@@ -2261,6 +2277,10 @@ class FormState {
     /** Veces que tocó «Finalizar pedido» y no se hizo el pedido (para «¿Necesitas ayuda?»). */
     __publicField(this, "failedSubmits", 0);
     __publicField(this, "failListeners", []);
+    /** Pedido abandonado: se apaga en la vista previa del panel (nada se guarda). */
+    __publicField(this, "captureLeads", true);
+    __publicField(this, "leadSent", "");
+    __publicField(this, "leadTimer", 0);
     /** Ofertas y extras que se ven ahora (cambia con la provincia). */
     __publicField(this, "shownKey", "");
     /** Ya se aplicó la tarjeta «marcada de inicio» (solo una vez, al abrir). */
@@ -2287,6 +2307,43 @@ class FormState {
       } catch {
       }
     });
+  }
+  /**
+   * Pedido abandonado: apenas el WhatsApp está completo se guarda el contacto
+   * (aunque no envíe el pedido). Si después corrige el nombre, el número o la
+   * dirección, se manda de nuevo (vale lo último). Espera 1 s sin escribir.
+   */
+  captureLead() {
+    var _a2, _b, _c, _d;
+    if (!this.captureLeads) return;
+    const digits = ((_a2 = this.values.phone) != null ? _a2 : "").replace(/\D/g, "");
+    if (digits.length < 10) return;
+    const v = this.values;
+    const name = (v.fullName || [v.firstName, v.lastName].filter(Boolean).join(" ")).trim();
+    const body = {
+      formId: this.config.formId,
+      sessionId: this.idempotencyKey,
+      phone: v.phone,
+      name: name || void 0,
+      province: (v.province || v.provinceCode || "").trim() || void 0,
+      city: (v.city || v.municipality || "").trim() || void 0,
+      address: (v.address || v.street || "").trim() || void 0,
+      product: this.config.product.title,
+      variantId: this.variantId,
+      qty: this.qty,
+      totalCents: (_c = (_b = this.quote) == null ? void 0 : _b.totalCents) != null ? _c : this.unitPriceCents * this.qty,
+      currency: (_d = this.quote) == null ? void 0 : _d.currency
+    };
+    const key = JSON.stringify([body.phone, body.name, body.province, body.city, body.address]);
+    if (key === this.leadSent) return;
+    clearTimeout(this.leadTimer);
+    this.leadTimer = window.setTimeout(() => {
+      this.leadSent = key;
+      try {
+        api.lead(body);
+      } catch {
+      }
+    }, 1e3);
   }
   onQuote(fn) {
     this.quoteListeners.push(fn);
@@ -2762,6 +2819,7 @@ function findBuyAnchor(variant) {
   return price != null ? price : null;
 }
 function boot() {
+  document.querySelectorAll("[data-cod-form]:not([data-cod-mounted])").forEach(showHost);
   autoPlace();
   document.querySelectorAll("[data-cod-form]:not([data-cod-mounted])").forEach((el) => {
     var _a2, _b, _c, _d;

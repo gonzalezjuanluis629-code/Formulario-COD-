@@ -250,6 +250,8 @@ export class SubmitService {
     );
     // Aviso al worker: el pedido se crea en Shopify al instante (sin esperar su ronda).
     if (!hold) void this.redis.client.publish('cod:outbox', submission.id).catch(() => undefined);
+    // Pedido abandonado: el contacto de esta visita ya no está abandonado.
+    void this.prisma.lead.updateMany({ where: { sessionId: dto.idempotencyKey, submittedAt: null }, data: { submittedAt: new Date() } }).catch(() => undefined);
 
     /* 9 ─ Respondemos YA. El pedido en Shopify lo crea el worker. */
     const firstName = String(dto.fields.firstName ?? dto.fields.fullName ?? '').split(' ')[0] ?? '';

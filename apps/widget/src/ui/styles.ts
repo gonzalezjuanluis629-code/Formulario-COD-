@@ -28,6 +28,7 @@ export const CSS = `
   transition:width .6s var(--cod-ease)}
 
 .cod-fields{display:grid;grid-template-columns:repeat(12,1fr);gap:var(--cod-gap)}
+.cod-fields-below{margin-top:12px}
 .cod-field{grid-column:span 12;animation:cod-in .22s var(--cod-ease) both}
 /* En la ventana ya entra todo junto: los campos no se animan uno a uno (más fluido en el móvil). */
 .cod-modal .cod-field{animation:none}

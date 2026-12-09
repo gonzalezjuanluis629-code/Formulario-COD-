@@ -1,7 +1,7 @@
 import { fillHelpMessage, helpBannerHtml, helpWhatsappUrl } from "./help-D3iFXhKm.js";
-import { renderExitSurvey, renderExitThanks, renderExitGifts } from "./exit-DU8IVvSc.js";
-import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-DIYhUpCX.js";
-import { renderTrigger } from "./trigger-CtM88-se.js";
+import { renderExitSurvey, renderExitThanks, renderExitGifts } from "./exit-BYS3otYr.js";
+import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-C5d7aLX7.js";
+import { renderTrigger } from "./trigger-3Yiuadqq.js";
 let lastFocus = null;
 let lastSelected = null;
 let lastFormKey = "";
@@ -182,6 +182,7 @@ function buildForm(root, fields, tokens, opts) {
     product: { variantId: "preview", title: "Producto de ejemplo", unitPriceCents: opts.unitPriceCents || 189e3, image: null }
   };
   const state = new FormState(config);
+  state.captureLeads = false;
   state.quoter = async (r) => quote({
     qty: r.qty,
     unitPriceCents: config.product.unitPriceCents,

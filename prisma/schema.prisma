@@ -57,6 +57,7 @@ model Shop {
   outbox        OutboxEvent[]
   analytics     AnalyticsDaily[]
   exitEvents    ExitEvent[]
+  leads         Lead[]
 
   @@index([shopifyAppId])
 }
@@ -120,7 +121,7 @@ model Form {
   theme       Theme?      @relation(fields: [themeId], references: [id])
 
   /// Version publicada actualmente. Publicar = apuntar aqui a una nueva version.
-  currentVersionId String?       @unique
+  currentVersionId String?          @unique
   versions         FormVersion[]
   assignments      FormAssignment[]
   experiments      Experiment[]
@@ -468,16 +469,16 @@ model AnalyticsDaily {
   formId String?
   date   DateTime @db.Date
 
-  views          Int     @default(0)
-  starts         Int     @default(0)
-  submissions    Int     @default(0)
-  confirmed      Int     @default(0)
-  abandoned      Int     @default(0)
-  failed         Int     @default(0)
+  views           Int    @default(0)
+  starts          Int    @default(0)
+  submissions     Int    @default(0)
+  confirmed       Int    @default(0)
+  abandoned       Int    @default(0)
+  failed          Int    @default(0)
   withGpsLocation Int    @default(0) // nuestra metrica insignia
-  revenueCents   BigInt  @default(0)
-  avgCompleteMs  Int     @default(0)
-  topErrors      Json    @default("[]")
+  revenueCents    BigInt @default(0)
+  avgCompleteMs   Int    @default(0)
+  topErrors       Json   @default("[]")
 
   @@unique([shopId, formId, date])
   @@index([shopId, date])
@@ -503,4 +504,32 @@ model ExitEvent {
 
   @@unique([sessionId, kind])
   @@index([shopId, kind, createdAt])
+}
+
+/// Pedido abandonado: nombre y WhatsApp que el cliente escribió en el
+/// formulario aunque no lo enviara. Figui los lee y, si en ~25 min no hay
+/// pedido de ese teléfono, lo marca como «Pedido abandonado».
+model Lead {
+  id          String    @id @default(cuid())
+  shopId      String
+  shop        Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  formId      String?
+  /// La visita del formulario (la misma clave del pedido, idempotencyKey).
+  sessionId   String    @unique
+  /// PII CIFRADA (AES-256-GCM, clave por tienda): nombre, teléfono, dirección.
+  dataEnc     Bytes
+  phoneHash   String
+  /// Producto, variante, cantidad y total cotizado (sin datos personales).
+  product     String?
+  variantId   String?
+  qty         Int       @default(1)
+  totalCents  Int?
+  currency    String?
+  /// El cliente sí envió el pedido en esta visita.
+  submittedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([shopId, updatedAt])
+  @@index([createdAt])
 }
