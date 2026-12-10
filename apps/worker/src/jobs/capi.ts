@@ -1,6 +1,8 @@
 import type { PrismaClient } from '@prisma/client';
 import type { Logger } from 'pino';
 import * as crypto from 'node:crypto';
+import { metaMatchKeys, metaUserData, type MetaMatchKeys } from '@cod/contracts';
+import { getCountryProfile } from '@cod/geo';
 
 /**
  * Despacha los eventos de conversión (Meta CAPI / TikTok / GA4) que el
@@ -70,20 +72,11 @@ async function dispatch(prisma: PrismaClient, log: Logger, submissionId: string)
 
   /* ── Meta CAPI ── */
   if (t.metaPixelId && t.metaCapiToken) {
-    const userData: Record<string, unknown> = {};
-    if (pii.email) userData.em = [sha256(pii.email)];
-    if (pii.phoneE164) userData.ph = [sha256(pii.phoneE164.replace(/\D/g, ''))];
-    if (pii.firstName) userData.fn = [sha256(pii.firstName)];
-    if (pii.lastName) userData.ln = [sha256(pii.lastName)];
-    if (pii.phoneE164) userData.external_id = [sha256(pii.phoneE164.replace(/\D/g, ''))];
-    const city = pii.address?.city?.toLowerCase().replace(/[^a-z]/g, '');
-    if (city && city !== 'sinespecificar') userData.ct = [sha256(city)];
-    if (pii.address?.country) userData.country = [sha256(pii.address.country.toLowerCase())];
-    // Datos del navegador: Meta los pide para eventos de una web y suben mucho la coincidencia.
-    if (pii.meta?.ip) userData.client_ip_address = pii.meta.ip;
-    if (pii.meta?.ua) userData.client_user_agent = pii.meta.ua;
-    if (pii.meta?.fbp) userData.fbp = pii.meta.fbp;
-    if (pii.meta?.fbc) userData.fbc = pii.meta.fbc;
+    // Teléfono, nombre, apellido, ciudad, provincia, país y external_id cifrados
+    // con SHA-256; IP, navegador, fbp y fbc sin cifrar (así los pide Meta).
+    const userData = metaUserData(matchOf(pii), sha256, {
+      ip: pii.meta?.ip, ua: pii.meta?.ua, fbp: pii.meta?.fbp, fbc: pii.meta?.fbc,
+    });
 
     const body: Record<string, unknown> = {
       data: [{
@@ -155,6 +148,25 @@ function sha256(v: string): string {
   return crypto.createHash('sha256').update(v.trim().toLowerCase()).digest('hex');
 }
 
+/** Datos para Meta: los que guardó el formulario; en pedidos viejos se arman aquí. */
+function matchOf(pii: Pii): MetaMatchKeys {
+  if (pii.match) return pii.match;
+  const a = pii.address;
+  let province = a?.province ?? null;
+  try {
+    if (a?.provinceCode && a.country) province = getCountryProfile(a.country).provinces.find((p) => p.code === a.provinceCode)?.name ?? province;
+  } catch { /* país sin perfil */ }
+  return metaMatchKeys({
+    phoneE164: pii.phoneE164,
+    firstName: pii.firstName,
+    lastName: pii.lastName === '.' ? null : pii.lastName,
+    email: pii.email,
+    city: a?.city ?? null,
+    province,
+    country: a?.country ?? null,
+  });
+}
+
 function decrypt(shopId: string, blob: Buffer): string {
   const master = Buffer.from(process.env.MASTER_ENCRYPTION_KEY ?? '', 'base64');
   const key = Buffer.from(
@@ -170,7 +182,8 @@ interface Pii {
   lastName: string;
   phoneE164: string;
   email: string | null;
-  address?: { city?: string | null; provinceCode?: string | null; country?: string | null };
+  address?: { city?: string | null; province?: string | null; provinceCode?: string | null; country?: string | null };
+  match?: MetaMatchKeys;
   meta?: { ip: string | null; ua: string | null; url: string | null; fbp: string | null; fbc: string | null };
 }
 interface TrackingConfig {

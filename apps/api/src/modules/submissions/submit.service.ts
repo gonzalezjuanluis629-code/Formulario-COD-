@@ -1,7 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
 import { locateDO } from '../../infra/providers/geocoding/do-locate';
 import type { SubmitRequest, SubmitResponse, Field } from '@cod/contracts';
-import { ShopSettingsSchema, type ShopSettings } from '@cod/contracts';
+import { ShopSettingsSchema, type ShopSettings, metaMatchKeys, metaPixelUserData, type MetaMatchKeys } from '@cod/contracts';
+import { createHash } from 'node:crypto';
 import { getCountryProfile, type NormalizedAddress } from '@cod/geo';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { AdminClientService } from '../../infra/shopify/admin-client.service';
@@ -153,6 +154,9 @@ export class SubmitService {
 
     /* 7 ─ PII cifrada. En claro no se guarda nada. */
     const address = this.buildAddress(dto, profile);
+    // Datos para que Meta reconozca a la persona (teléfono, nombre, ciudad,
+    // provincia, país): normalizados aquí; se cifran con SHA-256 al enviarlos.
+    const match = this.metaMatch(dto, phoneE164, address, profile);
     const pii = JSON.stringify({
       firstName: String(dto.fields.firstName ?? dto.fields.fullName ?? '').split(' ')[0] ?? '',
       lastName: this.lastName(dto),
@@ -172,6 +176,7 @@ export class SubmitService {
         fbp: dto.attribution?.fbp ?? null,
         fbc: dto.attribution?.fbc ?? null,
       },
+      match,
     });
 
     /* 8 ─ Persistir + (quizá) encolar.
@@ -239,7 +244,7 @@ export class SubmitService {
         const prev = await this.prisma.submission.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
         if (prev) {
           const n = String(dto.fields.firstName ?? dto.fields.fullName ?? '').split(' ')[0] ?? '';
-          return this.response(prev.id, settings, { name: n, phone: phoneE164 }, (prev.totals as { totalCents?: number })?.totalCents ?? 0);
+          return this.response(prev.id, settings, { name: n, phone: phoneE164 }, (prev.totals as { totalCents?: number })?.totalCents ?? 0, match);
         }
       }
       throw e;
@@ -255,7 +260,7 @@ export class SubmitService {
 
     /* 9 ─ Respondemos YA. El pedido en Shopify lo crea el worker. */
     const firstName = String(dto.fields.firstName ?? dto.fields.fullName ?? '').split(' ')[0] ?? '';
-    return this.response(submission.id, settings, { name: firstName, phone: phoneE164 }, totals.totalCents);
+    return this.response(submission.id, settings, { name: firstName, phone: phoneE164 }, totals.totalCents, match);
   }
 
   private response(
@@ -263,6 +268,7 @@ export class SubmitService {
     settings: ReturnType<typeof ShopSettingsSchema.parse>,
     customer: { name: string; phone: string },
     totalCents: number,
+    match?: MetaMatchKeys,
   ): SubmitResponse {
     const c = settings.confirmation;
     const t = settings.tracking;
@@ -298,6 +304,8 @@ export class SubmitService {
             metaPixelId: t.metaPixelId || null,
             tiktokPixelId: t.tiktokPixelId || null,
             eventName: t.purchaseEventName || 'Purchase',
+            // Coincidencia avanzada del píxel: lo mismo que va por el servidor.
+            ...(match ? { userData: metaPixelUserData(match, sha256) } : {}),
           }
         : null,
     };
@@ -376,6 +384,25 @@ export class SubmitService {
     return (dto.fields.province as string) || (dto.fields.provinceCode as string) || null;
   }
 
+  /** Datos del cliente para Meta, normalizados (sin cifrar todavía). */
+  private metaMatch(
+    dto: SubmitRequest, phoneE164: string, address: NormalizedAddress, profile: ReturnType<typeof getCountryProfile>,
+  ): MetaMatchKeys {
+    const f = dto.fields;
+    const province = (address.provinceCode && profile.provinces.find((p) => p.code === address.provinceCode)?.name)
+      || address.province || null;
+    return metaMatchKeys({
+      phoneE164,
+      firstName: f.firstName ? String(f.firstName) : null,
+      lastName: f.lastName ? String(f.lastName) : null,
+      fullName: f.fullName ? String(f.fullName) : null,
+      email: f.email ? String(f.email) : null,
+      city: address.city,
+      province,
+      country: address.country ?? profile.code,
+    });
+  }
+
   private lastName(dto: SubmitRequest): string {
     if (dto.fields.lastName) return String(dto.fields.lastName);
     const full = String(dto.fields.fullName ?? '').trim().split(/\s+/);
@@ -424,3 +451,5 @@ function giftItems(settings: ShopSettings, id: string | undefined): object[] {
   if (g.type === 'PERK') return [{ perk: true, gift: true, qty: 1, priceCents: 0, title: `Regalo: ${g.name}` }];
   return [];
 }
+
+const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');

@@ -1,6 +1,7 @@
-import { Body, Controller, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Logger, Post, Req, UseGuards } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import type { Request } from 'express';
-import { LeadRequestSchema, type LeadRequest } from '@cod/contracts';
+import { LeadRequestSchema, TrackingSettingsSchema, metaMatchKeys, metaUserData, type LeadRequest } from '@cod/contracts';
 import { getCountryProfile } from '@cod/geo';
 import { AppProxyGuard } from '../../shared/guards/app-proxy.guard';
 import { ZodPipe } from '../../shared/zod.pipe';
@@ -24,6 +25,7 @@ const KEEP_DAYS = 3;
 @Controller('apps/cod/lead')
 @UseGuards(AppProxyGuard)
 export class LeadController {
+  private readonly log = new Logger(LeadController.name);
   constructor(private prisma: PrismaService, private redis: RedisService, private crypto: CryptoService) {}
 
   @Post()
@@ -59,10 +61,51 @@ export class LeadController {
       update: row,
       create: { shopId: ctx.shopId, sessionId: lead.sessionId, ...row },
     }).catch(() => undefined);
+    // «Inicio de pago» del servidor con el WhatsApp y el nombre ya escritos.
+    void this.sendCheckout(ctx, req, lead, phone).catch(() => undefined);
     // Limpieza de vez en cuando: los contactos viejos ya no sirven.
     if (Math.random() < 0.02) {
       void this.prisma.lead.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - KEEP_DAYS * 86_400_000) } } }).catch(() => undefined);
     }
     return { ok: true };
+  }
+
+  /**
+   * InitiateCheckout por la API de conversiones de Meta, una vez por visita, con
+   * el teléfono, el nombre y el external_id cifrados. Usa el mismo event_id que
+   * el píxel del navegador (checkoutEventId): Meta lo cuenta una sola vez.
+   */
+  private async sendCheckout(ctx: ShopContext, req: Request, lead: LeadRequest, phone: string): Promise<void> {
+    const t = TrackingSettingsSchema.parse((ctx.settings as Record<string, unknown>).tracking ?? {});
+    if (!t.metaPixelId || !t.metaCapiToken || !lead.checkoutEventId) return;
+    // Si el nombre todavía no está, se espera al siguiente aviso (llega al escribirlo).
+    if (!lead.name?.trim()) return;
+    if (!(await this.redis.allow(this.redis.key(ctx.shopId, 'capi-ic', lead.sessionId), 1, 86_400))) return;
+    const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
+    const ip = clientIp(req);
+    const ua = String(req.headers['user-agent'] ?? '').slice(0, 500);
+    const user = metaUserData(metaMatchKeys({ phoneE164: phone, fullName: lead.name }), sha256, {
+      ip: ip && ip !== '0.0.0.0' ? ip : null, ua: ua || null, fbp: lead.fbp, fbc: lead.fbc,
+    });
+    const body: Record<string, unknown> = {
+      data: [{
+        event_name: 'InitiateCheckout',
+        event_time: Math.floor(Date.now() / 1000),
+        event_id: lead.checkoutEventId,
+        action_source: 'website',
+        ...(lead.url ? { event_source_url: lead.url } : {}),
+        user_data: user,
+        custom_data: {
+          currency: lead.currency || String((ctx.settings as { currency?: string }).currency ?? 'DOP'),
+          value: ((lead.totalCents ?? 0) / 100).toFixed(2),
+        },
+      }],
+    };
+    if (t.metaTestCode) body.test_event_code = t.metaTestCode;
+    const res = await fetch(`https://graph.facebook.com/v21.0/${t.metaPixelId}/events?access_token=${encodeURIComponent(t.metaCapiToken)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) this.log.warn(`Meta CAPI InitiateCheckout ${res.status} en ${ctx.domain}: ${(await res.text()).slice(0, 300)}`);
+    else this.log.log(`Meta InitiateCheckout enviado (CAPI, ${ctx.domain})`);
   }
 }

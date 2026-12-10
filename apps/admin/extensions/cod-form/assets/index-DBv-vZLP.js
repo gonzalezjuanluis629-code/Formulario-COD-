@@ -984,7 +984,7 @@ function renderForm(root, config, state, handlers) {
   for (const f of fields) (f.belowSubmit ? below : box).appendChild(renderField(f, config, state, () => update(root, state)));
   if (!below.childElementCount) below.remove();
   if (config.addons.length) {
-    void import("./addons-o1jU6a4-.js").then(({ renderAddons }) => {
+    void import("./addons-9sKV0jib.js").then(({ renderAddons }) => {
       renderAddons(root.querySelector(".cod-addons-slot"), config, state, () => update(root, state));
     });
   }
@@ -1328,7 +1328,7 @@ function repaintOffers(root, state) {
   }
   const addonsSlot = root.querySelector(".cod-addons-slot");
   if (addonsSlot && config.addons.length) {
-    void import("./addons-o1jU6a4-.js").then(({ renderAddons }) => {
+    void import("./addons-9sKV0jib.js").then(({ renderAddons }) => {
       addonsSlot.innerHTML = "";
       renderAddons(addonsSlot, config, state, () => update(root, state));
     });
@@ -1790,7 +1790,7 @@ async function mount(opts) {
   root.className = "cod-root";
   shadow.appendChild(root);
   root.innerHTML = `<div class="cod-skeleton"><span></span><span></span><span></span></div>`;
-  if (host.dataset.mode !== "embedded") void import("./trigger-3Yiuadqq.js").catch(() => void 0);
+  if (host.dataset.mode !== "embedded") void import("./trigger-C2W-IbRT.js").catch(() => void 0);
   let config;
   try {
     config = await api.config(opts.productId, opts.variantId);
@@ -1853,7 +1853,7 @@ ${config.tokens.customCss}`;
   };
   const mode = isCart ? "popup" : host.dataset.mode === "popup" || host.dataset.mode === "embedded" ? host.dataset.mode : config.displayMode === "POPUP" ? "popup" : "embedded";
   if (mode === "popup") {
-    const { renderTrigger } = await import("./trigger-3Yiuadqq.js");
+    const { renderTrigger } = await import("./trigger-C2W-IbRT.js");
     root.innerHTML = "";
     root.classList.add("cod-root-trigger");
     const floating = host.dataset.floating === "true";
@@ -1897,7 +1897,7 @@ function preloadParts(config) {
   if (preloaded) return;
   preloaded = true;
   const go = () => {
-    if (config.addons.length) void import("./addons-o1jU6a4-.js").catch(() => void 0);
+    if (config.addons.length) void import("./addons-9sKV0jib.js").catch(() => void 0);
     if (config.fields.some((f) => f.type === "location")) {
       void import("./map-BOUckXBW.js").catch(() => void 0);
       try {
@@ -2219,7 +2219,7 @@ ${config.tokens.customCss}`;
     layer.className = "cod-root cod-exit-layer";
     layer.hidden = true;
     body.insertBefore(layer, formRoot);
-    void import("./exit-BYS3otYr.js").then(({ createExitFlow }) => {
+    void import("./exit-hKlfOV5U.js").then(({ createExitFlow }) => {
       if (closed) return;
       exitFlow = createExitFlow({
         cfg: exitCfg,
@@ -2332,7 +2332,10 @@ class FormState {
       variantId: this.variantId,
       qty: this.qty,
       totalCents: (_c = (_b = this.quote) == null ? void 0 : _b.totalCents) != null ? _c : this.unitPriceCents * this.qty,
-      currency: (_d = this.quote) == null ? void 0 : _d.currency
+      currency: (_d = this.quote) == null ? void 0 : _d.currency,
+      // Para el «Inicio de pago» del servidor (mismo id que el del píxel).
+      ...metaAttribution(),
+      checkoutEventId: checkoutId()
     };
     const key = JSON.stringify([body.phone, body.name, body.province, body.city, body.address]);
     if (key === this.leadSent) return;
@@ -2631,11 +2634,24 @@ function shopifyMetaPixels() {
 function metaPixelIds(configured) {
   return Array.from(/* @__PURE__ */ new Set([...configured ? [configured] : [], ...shopifyMetaPixels()]));
 }
-function trackMeta(ids, event, data, opts) {
+function trackMeta(ids, event, data, opts, userData) {
   for (const id of ids) {
     const fbq = ensureFbq(id);
-    if (fbq) fbq("trackSingle", id, event, data, ...opts ? [opts] : []);
+    if (!fbq) continue;
+    if (userData && Object.keys(userData).length) fbq("init", id, userData);
+    fbq("trackSingle", id, event, data, ...opts ? [opts] : []);
   }
+}
+let checkoutEventId = "";
+function checkoutId() {
+  if (!checkoutEventId) {
+    try {
+      checkoutEventId = `ic-${crypto.randomUUID()}`;
+    } catch {
+      checkoutEventId = `ic-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
+  }
+  return checkoutEventId;
 }
 let checkoutFired = false;
 function announce(name) {
@@ -2651,7 +2667,7 @@ function fireCheckoutPixel(config) {
     const ids = metaPixelIds(config.settings.tracking.metaPixelId);
     if (!ids.length || checkoutFired) return;
     checkoutFired = true;
-    trackMeta(ids, "InitiateCheckout", { currency: config.settings.currency, value: ((_b = (_a2 = config.product) == null ? void 0 : _a2.unitPriceCents) != null ? _b : 0) / 100 });
+    trackMeta(ids, "InitiateCheckout", { currency: config.settings.currency, value: ((_b = (_a2 = config.product) == null ? void 0 : _a2.unitPriceCents) != null ? _b : 0) / 100 }, { eventID: checkoutId() });
   } catch {
   }
 }
@@ -2660,7 +2676,7 @@ function firePurchasePixel(p) {
   const value = p.valueCents / 100;
   try {
     const metaIds = metaPixelIds(p.metaPixelId);
-    if (metaIds.length) trackMeta(metaIds, p.eventName, { currency: p.currency, value }, { eventID: p.eventId });
+    if (metaIds.length) trackMeta(metaIds, p.eventName, { currency: p.currency, value }, { eventID: p.eventId }, p.userData);
     if (p.tiktokPixelId) {
       const w = window;
       (_a2 = w.ttq) == null ? void 0 : _a2.track("CompletePayment", { currency: p.currency, value, event_id: p.eventId });

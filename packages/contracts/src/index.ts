@@ -462,6 +462,11 @@ export const LeadRequestSchema = z.object({
   qty: z.number().int().min(1).max(50).optional(),
   totalCents: z.number().int().min(0).optional(),
   currency: z.string().max(8).optional(),
+  /** Para el «Inicio de pago» del servidor: cookies de Meta, la página y el id del evento del píxel. */
+  fbp: z.string().max(200).optional(),
+  fbc: z.string().max(500).optional(),
+  url: z.string().max(1000).optional(),
+  checkoutEventId: z.string().max(80).optional(),
 });
 export type LeadRequest = z.infer<typeof LeadRequestSchema>;
 
@@ -749,6 +754,11 @@ export const SubmitResponseSchema = z.object({
     metaPixelId: z.string().nullable(),
     tiktokPixelId: z.string().nullable(),
     eventName: z.string(),
+    /**
+     * Coincidencia avanzada del píxel: los mismos datos del cliente que van al
+     * servidor (ph, fn, ln, ct, st, country, external_id, em), ya cifrados.
+     */
+    userData: z.record(z.string(), z.string()).optional(),
   }).nullable(),
 });
 export type SubmitResponse = z.infer<typeof SubmitResponseSchema>;
@@ -773,3 +783,5 @@ export const ReverseGeocodeResponseSchema = z.object({
 export type ReverseGeocodeResponse = z.infer<typeof ReverseGeocodeResponseSchema>;
 
 export * from './icons';
+
+export * from './metaMatch';

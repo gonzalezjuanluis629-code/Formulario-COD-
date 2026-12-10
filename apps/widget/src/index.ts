@@ -601,6 +601,8 @@ export class FormState {
       address: (v.address || v.street || '').trim() || undefined,
       product: this.config.product.title, variantId: this.variantId, qty: this.qty,
       totalCents: this.quote?.totalCents ?? this.unitPriceCents * this.qty, currency: this.quote?.currency,
+      // Para el «Inicio de pago» del servidor (mismo id que el del píxel).
+      ...metaAttribution(), checkoutEventId: checkoutId(),
     };
     const key = JSON.stringify([body.phone, body.name, body.province, body.city, body.address]);
     if (key === this.leadSent) return;
@@ -950,11 +952,25 @@ function metaPixelIds(configured: string | null | undefined): string[] {
 }
 
 /** Envía el evento a cada píxel por separado (sin tocar otros píxeles que tenga el tema). */
-function trackMeta(ids: string[], event: string, data: Record<string, unknown>, opts?: Record<string, unknown>): void {
+function trackMeta(
+  ids: string[], event: string, data: Record<string, unknown>, opts?: Record<string, unknown>, userData?: Record<string, string>,
+): void {
   for (const id of ids) {
     const fbq = ensureFbq(id);
-    if (fbq) fbq('trackSingle', id, event, data, ...(opts ? [opts] : []));
+    if (!fbq) continue;
+    // Coincidencia avanzada: los datos del cliente (ya cifrados) van con el evento.
+    if (userData && Object.keys(userData).length) fbq('init', id, userData);
+    fbq('trackSingle', id, event, data, ...(opts ? [opts] : []));
   }
+}
+
+/** id del «Inicio de pago» de esta visita: el píxel y el servidor usan el mismo. */
+let checkoutEventId = '';
+function checkoutId(): string {
+  if (!checkoutEventId) {
+    try { checkoutEventId = `ic-${crypto.randomUUID()}`; } catch { checkoutEventId = `ic-${Date.now()}-${Math.random().toString(36).slice(2)}`; }
+  }
+  return checkoutEventId;
 }
 
 /** «Inicio de pago» en Meta al abrir el formulario (una vez por página). */
@@ -974,7 +990,7 @@ function fireCheckoutPixel(config: WidgetConfig): void {
     const ids = metaPixelIds(config.settings.tracking.metaPixelId);
     if (!ids.length || checkoutFired) return;
     checkoutFired = true;
-    trackMeta(ids, 'InitiateCheckout', { currency: config.settings.currency, value: (config.product?.unitPriceCents ?? 0) / 100 });
+    trackMeta(ids, 'InitiateCheckout', { currency: config.settings.currency, value: (config.product?.unitPriceCents ?? 0) / 100 }, { eventID: checkoutId() });
   } catch { /* nunca bloquea el formulario */ }
 }
 
@@ -988,7 +1004,7 @@ function firePurchasePixel(p: NonNullable<import('@cod/contracts').SubmitRespons
 
   try {
     const metaIds = metaPixelIds(p.metaPixelId);
-    if (metaIds.length) trackMeta(metaIds, p.eventName, { currency: p.currency, value }, { eventID: p.eventId });
+    if (metaIds.length) trackMeta(metaIds, p.eventName, { currency: p.currency, value }, { eventID: p.eventId }, p.userData);
 
     if (p.tiktokPixelId) {
       const w = window as unknown as { ttq?: { track: (...a: unknown[]) => void } };
