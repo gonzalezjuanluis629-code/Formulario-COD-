@@ -71,6 +71,8 @@ async function dispatch(prisma: PrismaClient, log: Logger, submissionId: string)
   const sends: Promise<unknown>[] = [];
 
   /* ── Meta CAPI ── */
+  t.metaPixelId = String(t.metaPixelId ?? '').replace(/\D/g, '');
+  t.metaCapiToken = String(t.metaCapiToken ?? '').trim();
   if (t.metaPixelId && t.metaCapiToken) {
     // Teléfono, nombre, apellido, ciudad, provincia, país y external_id cifrados
     // con SHA-256; IP, navegador, fbp y fbc sin cifrar (así los pide Meta).

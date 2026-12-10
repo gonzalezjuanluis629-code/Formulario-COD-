@@ -77,6 +77,8 @@ export class LeadController {
    */
   private async sendCheckout(ctx: ShopContext, req: Request, lead: LeadRequest, phone: string): Promise<void> {
     const t = TrackingSettingsSchema.parse((ctx.settings as Record<string, unknown>).tracking ?? {});
+    t.metaPixelId = t.metaPixelId.replace(/\D/g, '');
+    t.metaCapiToken = t.metaCapiToken?.trim();
     if (!t.metaPixelId || !t.metaCapiToken || !lead.checkoutEventId) return;
     // Si el nombre todavía no está, se espera al siguiente aviso (llega al escribirlo).
     if (!lead.name?.trim()) return;

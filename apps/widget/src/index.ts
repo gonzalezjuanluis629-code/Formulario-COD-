@@ -948,7 +948,9 @@ function shopifyMetaPixels(): string[] {
 
 /** Píxeles de Meta a los que va el evento: el que puso la tienda en Ajustes y los de la app de Shopify. */
 function metaPixelIds(configured: string | null | undefined): string[] {
-  return Array.from(new Set([...(configured ? [configured] : []), ...shopifyMetaPixels()]));
+  // Solo números: «1005… » con un espacio sería otro píxel y la compra saldría dos veces.
+  const id = String(configured ?? '').replace(/\D/g, '');
+  return Array.from(new Set([...(id ? [id] : []), ...shopifyMetaPixels()]));
 }
 
 /** Envía el evento a cada píxel por separado (sin tocar otros píxeles que tenga el tema). */

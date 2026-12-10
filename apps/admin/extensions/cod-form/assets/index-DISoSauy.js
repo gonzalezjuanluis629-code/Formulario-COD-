@@ -984,7 +984,7 @@ function renderForm(root, config, state, handlers) {
   for (const f of fields) (f.belowSubmit ? below : box).appendChild(renderField(f, config, state, () => update(root, state)));
   if (!below.childElementCount) below.remove();
   if (config.addons.length) {
-    void import("./addons-9sKV0jib.js").then(({ renderAddons }) => {
+    void import("./addons-ClKmvI9F.js").then(({ renderAddons }) => {
       renderAddons(root.querySelector(".cod-addons-slot"), config, state, () => update(root, state));
     });
   }
@@ -1328,7 +1328,7 @@ function repaintOffers(root, state) {
   }
   const addonsSlot = root.querySelector(".cod-addons-slot");
   if (addonsSlot && config.addons.length) {
-    void import("./addons-9sKV0jib.js").then(({ renderAddons }) => {
+    void import("./addons-ClKmvI9F.js").then(({ renderAddons }) => {
       addonsSlot.innerHTML = "";
       renderAddons(addonsSlot, config, state, () => update(root, state));
     });
@@ -1790,7 +1790,7 @@ async function mount(opts) {
   root.className = "cod-root";
   shadow.appendChild(root);
   root.innerHTML = `<div class="cod-skeleton"><span></span><span></span><span></span></div>`;
-  if (host.dataset.mode !== "embedded") void import("./trigger-C2W-IbRT.js").catch(() => void 0);
+  if (host.dataset.mode !== "embedded") void import("./trigger-B3o8ccpU.js").catch(() => void 0);
   let config;
   try {
     config = await api.config(opts.productId, opts.variantId);
@@ -1853,7 +1853,7 @@ ${config.tokens.customCss}`;
   };
   const mode = isCart ? "popup" : host.dataset.mode === "popup" || host.dataset.mode === "embedded" ? host.dataset.mode : config.displayMode === "POPUP" ? "popup" : "embedded";
   if (mode === "popup") {
-    const { renderTrigger } = await import("./trigger-C2W-IbRT.js");
+    const { renderTrigger } = await import("./trigger-B3o8ccpU.js");
     root.innerHTML = "";
     root.classList.add("cod-root-trigger");
     const floating = host.dataset.floating === "true";
@@ -1897,7 +1897,7 @@ function preloadParts(config) {
   if (preloaded) return;
   preloaded = true;
   const go = () => {
-    if (config.addons.length) void import("./addons-9sKV0jib.js").catch(() => void 0);
+    if (config.addons.length) void import("./addons-ClKmvI9F.js").catch(() => void 0);
     if (config.fields.some((f) => f.type === "location")) {
       void import("./map-BOUckXBW.js").catch(() => void 0);
       try {
@@ -2219,7 +2219,7 @@ ${config.tokens.customCss}`;
     layer.className = "cod-root cod-exit-layer";
     layer.hidden = true;
     body.insertBefore(layer, formRoot);
-    void import("./exit-hKlfOV5U.js").then(({ createExitFlow }) => {
+    void import("./exit-CM8R3l7u.js").then(({ createExitFlow }) => {
       if (closed) return;
       exitFlow = createExitFlow({
         cfg: exitCfg,
@@ -2632,7 +2632,8 @@ function shopifyMetaPixels() {
   return shopifyPixelsCache;
 }
 function metaPixelIds(configured) {
-  return Array.from(/* @__PURE__ */ new Set([...configured ? [configured] : [], ...shopifyMetaPixels()]));
+  const id = String(configured != null ? configured : "").replace(/\D/g, "");
+  return Array.from(/* @__PURE__ */ new Set([...id ? [id] : [], ...shopifyMetaPixels()]));
 }
 function trackMeta(ids, event, data, opts, userData) {
   for (const id of ids) {
