@@ -41,14 +41,29 @@ const EMPTY = new Set(['', 'sinespecificar', 'na', 'none', 'null']);
 
 /**
  * Nombre y apellido a partir de lo que escribió el cliente.
- * «Juan Pérez» → juan / perez. «Juan González Pérez» → juan / gonzalez (el
- * primer apellido). Con una sola palabra no hay apellido: no se manda `ln`.
+ * «Juan Pérez» → juan / perez. «María José Rodríguez» → maria / rodriguez
+ * (con 3 palabras casi siempre son dos nombres y un apellido).
+ * «Juan Luis González Martínez» → juan / gonzalez (el primer apellido).
+ * Con una sola palabra no hay apellido: no se manda `ln`.
  */
+const PARTICLES = new Set(['de', 'del', 'la', 'las', 'los', 'y', 'da', 'dos']);
+
+/** Palabras del nombre; «de la Cruz» cuenta como una sola (las partículas van con la siguiente). */
+function words(v: string, keepFirst: boolean): string[] {
+  const t: string[] = [];
+  let pre = '';
+  for (const w of v.trim().split(/\s+/).filter(Boolean)) {
+    if ((t.length || !keepFirst) && PARTICLES.has(metaPlain(w))) { pre += w; continue; }
+    t.push(pre + w); pre = '';
+  }
+  return t;
+}
+
 export function splitFullName(full: string): { first: string; last: string | null } {
-  const t = full.trim().split(/\s+/).filter(Boolean);
+  const t = words(full, true);
   if (!t.length) return { first: '', last: null };
   if (t.length === 1) return { first: t[0]!, last: null };
-  if (t.length === 2) return { first: t[0]!, last: t[1]! };
+  if (t.length <= 3) return { first: t[0]!, last: t[t.length - 1]! };
   return { first: t[0]!, last: t[t.length - 2]! };
 }
 
@@ -63,7 +78,7 @@ export function metaMatchKeys(i: MetaMatchInput): MetaMatchKeys {
   if (!first && i.fullName) { const s = splitFullName(i.fullName); first = s.first; last = last || s.last || ''; }
   else if (first.includes(' ') && !last) { const s = splitFullName(first); first = s.first; last = s.last ?? ''; }
   // El apellido puede venir con dos palabras («González Pérez»): vale el primero.
-  if (last.includes(' ')) last = last.trim().split(/\s+/)[0]!;
+  if (last.includes(' ')) last = words(last, false)[0] ?? '';
   first = first.split(/\s+/)[0] ?? '';
   const fn = metaPlain(first);
   const ln = metaPlain(last);
