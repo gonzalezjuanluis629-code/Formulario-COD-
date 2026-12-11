@@ -1,0 +1,428 @@
+/**
+ * E2E «lo que lleva el pedido»: el pedido que llega a Shopify debe tener
+ * EXACTAMENTE lo que el cliente eligió en el formulario (cantidad de la oferta
+ * y extras), ni más ni menos, aunque cambie la provincia, cierre y vuelva a
+ * abrir la ventana o cambie de oferta.
+ *
+ * Cada escenario siembra sus ofertas y extras, abre la página falsa del
+ * producto en un navegador limpio, hace lo que haría un cliente y pide.
+ * Después se compara el `orderCreate` (Shopify simulado) con lo esperado.
+ *
+ * Lo arranca run.sh:  E2E_TEST=items bash scripts/e2e/run.sh
+ * Solo algunos:       E2E_ONLY=S1,S3 E2E_TEST=items bash scripts/e2e/run.sh
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright');
+const FIX = require('./mocks/fixtures.cjs');
+
+const ROOT = path.resolve(__dirname, '../..');
+const OUT = process.env.E2E_OUT;
+const API_PORT = Number(process.env.E2E_API_PORT);
+const SHOP = process.env.E2E_SHOP_DOMAIN;
+const PUBLIC_API = process.env.E2E_PUBLIC_API;
+const SEED = JSON.parse(fs.readFileSync(path.join(OUT, 'seed.json'), 'utf8'));
+const ONLY = (process.env.E2E_ONLY || '').split(',').map((s) => s.trim()).filter(Boolean);
+const { PrismaClient } = require(path.join(ROOT, 'node_modules/@prisma/client'));
+const prisma = new PrismaClient();
+
+const V = Object.keys(FIX.EXTRA_VARIANTS);
+const BUMP_VARIANT = V[0];   // Garantía extendida RD$300
+const UP_VARIANT = V[1];     // Pack premium RD$900
+const DOWN_VARIANT = V[2];   // Pack básico RD$500
+const C_VARIANT = V[3];      // Funda RD$200 (no se ofrece en Santo Domingo)
+const B2_VARIANT = V[4];     // Llavero RD$150
+
+const SD = 'DO-32';   // Santo Domingo
+const STI = 'DO-25';  // Santiago
+
+/* ── Resultado ── */
+const results = [];
+function check(ok, label, detail) {
+  results.push({ ok: !!ok, label, detail });
+  console.log(`${ok ? '\x1b[32mPASS\x1b[0m' : '\x1b[31mFAIL\x1b[0m'}  ${label}${detail ? ` — ${detail}` : ''}`);
+}
+function info(label, detail) { console.log(`\x1b[36mINFO\x1b[0m  ${label}${detail ? ` — ${detail}` : ''}`); }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function waitFor(fn, ms, every = 250) {
+  const until = Date.now() + ms;
+  for (;;) {
+    const v = await fn();
+    if (v) return v;
+    if (Date.now() > until) return null;
+    await sleep(every);
+  }
+}
+
+/* ── Página de producto falsa (con su selector de cantidad) ── */
+function productPage() {
+  const loader = `${PUBLIC_API}/storefront/loader.js?shop=${encodeURIComponent(SHOP)}&k=${encodeURIComponent(SEED.storefrontKey)}`;
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${FIX.PRODUCT_TITLE}</title>
+<script>var Shopify = Shopify || {}; Shopify.shop = "${SHOP}"; Shopify.routes = { root: "/" };</script>
+<style>body{margin:0;font:16px system-ui}main{padding:16px;max-width:560px;margin:0 auto}button[name=add]{width:100%;padding:14px}</style>
+</head><body><main id="MainContent"><section id="product-information">
+<h1>${FIX.PRODUCT_TITLE}</h1><div class="price">RD$1,450.00</div>
+<form method="post" action="/cart/add" id="product-form-main">
+  <input type="hidden" name="id" value="${FIX.VARIANT_ID}">
+  <label for="Quantity">Cantidad</label><input id="Quantity" type="number" name="quantity" value="1" min="1">
+  <button type="submit" name="add">Agregar al carrito</button>
+</form>
+<div data-cod-product data-product-id="${FIX.PRODUCT_GID}" data-variant-id="${FIX.VARIANT_GID}" hidden></div>
+</section></main><script src="${loader}" defer></script></body></html>`;
+}
+
+/* ── Semilla de cada escenario: ofertas por cantidad y extras ── */
+const ALL = { mode: 'all', codes: [] };
+async function seedScenario({ offers = [], addons = [] }) {
+  await prisma.offer.deleteMany({ where: { shopId: SEED.shopId } });
+  const ids = {};
+  let prio = 100;
+  for (const o of offers) {
+    const row = await prisma.offer.create({
+      data: {
+        shopId: SEED.shopId, name: o.title ?? `${o.minQty} unidades`, type: 'QUANTITY', priority: prio--,
+        payload: { minQty: o.minQty, bundlePriceCents: o.bundlePriceCents ?? null, preselected: !!o.preselected, provinces: o.provinces ?? ALL, title: o.title ?? '' },
+      },
+    });
+    ids[o.key] = row.id;
+  }
+  for (const a of addons) {
+    const row = await prisma.offer.create({
+      data: {
+        shopId: SEED.shopId, name: a.title, type: a.kind, priority: prio--,
+        payload: {
+          kind: a.kind, variantId: a.variantId, title: a.title, priceCents: a.priceCents, qty: 1,
+          minCartCents: a.minCartCents ?? 0, replacesId: a.replaces ? ids[a.replaces] : null, provinces: a.provinces ?? ALL,
+        },
+      },
+    });
+    ids[a.key] = row.id;
+  }
+  return ids;
+}
+
+/* ── El cliente ── */
+let phoneSeq = 0;
+function nextPhone() { phoneSeq += 1; return `809 55${String(phoneSeq).padStart(1, '0')} ${String(1000 + phoneSeq * 37).slice(-4)}`; }
+
+async function newPage(browser, rec) {
+  const context = await browser.newContext({ viewport: { width: 412, height: 860 }, isMobile: true, locale: 'es-DO' });
+  await context.route('**/*', async (route) => {
+    const req = route.request();
+    const url = req.url();
+    let u;
+    try { u = new URL(url); } catch { return route.abort(); }
+    if (u.hostname === SHOP) {
+      if (u.pathname === `/products/${FIX.PRODUCT_HANDLE}`) return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: productPage() });
+      if (u.pathname === '/cart.js') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: 'e2e-cart', total_price: 0, items: [] }) });
+      return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>ok</title>' });
+    }
+    if (url.startsWith(PUBLIC_API)) {
+      const target = `http://127.0.0.1:${API_PORT}${u.pathname}${u.search}`;
+      const entry = { method: req.method(), path: u.pathname.replace('/apps/cod', ''), body: null, status: null, response: null };
+      try { entry.body = req.postData() ? JSON.parse(req.postData()) : null; } catch { entry.body = req.postData(); }
+      rec.api.push(entry);
+      try {
+        const resp = await route.fetch({ url: target, headers: { ...req.headers(), 'x-forwarded-for': '200.88.12.34' } });
+        const body = await resp.body();
+        entry.status = resp.status();
+        if (/json/.test(resp.headers()['content-type'] || '')) { try { entry.response = JSON.parse(body.toString('utf8')); } catch { /* nada */ } }
+        return route.fulfill({ response: resp, body });
+      } catch (e) { entry.status = 0; return route.abort(); }
+    }
+    if (/(^|\.)facebook\.(com|net)$/.test(u.hostname)) return route.fulfill({ status: 200, contentType: 'application/javascript', body: '' });
+    return route.abort('blockedbyclient');
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => rec.pageErrors.push(String(e)));
+  return { context, page };
+}
+
+/** Lo que el cliente ve en el formulario ahora: tarjeta marcada y extras marcados. */
+async function uiState(page) {
+  return page.evaluate(() => {
+    const host = document.querySelector('[data-cod-modal]');
+    const r = host?.shadowRoot;
+    if (!r) return null;
+    const cards = [...r.querySelectorAll('.cod-offer')].map((b) => ({ qty: Number(b.dataset.qty), on: b.getAttribute('aria-checked') === 'true' }));
+    const addons = [...r.querySelectorAll('[data-addon-id]')].map((el) => ({
+      title: el.querySelector('.cod-bump-title')?.textContent?.trim(),
+      on: el.classList.contains('cod-upsell-on') || !!el.querySelector('input[type=checkbox]')?.checked,
+    }));
+    const price = r.querySelector('.cod-submit-price');
+    return { cards, checkedQty: cards.find((c) => c.on)?.qty ?? null, addons, price: price && !price.hidden ? price.textContent : null };
+  });
+}
+
+async function openForm(page) {
+  const trigger = page.locator('[data-cod-auto] .cod-trigger');
+  await trigger.waitFor({ state: 'visible', timeout: 20000 });
+  await trigger.click({ force: true });
+  await page.locator('[data-cod-modal] .cod-form').waitFor({ state: 'visible', timeout: 15000 });
+  await sleep(400); // extras (se cargan aparte) y primera cotización
+}
+
+const cod = (page, sel) => page.locator(`[data-cod-modal] ${sel}`);
+async function fillContact(page, phone) {
+  await cod(page, '#cod-fullName').fill('Ana Gómez');
+  await cod(page, '#cod-phone').pressSequentially(phone, { delay: 10 });
+}
+async function chooseProvince(page, code) {
+  await cod(page, '#cod-province').waitFor({ state: 'visible', timeout: 5000 });
+  await cod(page, '#cod-province').selectOption(code);
+  await sleep(700); // repinta ofertas/extras (rAF + carga del módulo de extras) y recotiza
+}
+async function fillAddressAndSubmit(page, rec) {
+  await cod(page, '#cod-city').fill('Ciudad E2E');
+  await cod(page, '#cod-address').fill('Calle Primera #1, sector Centro');
+  await cod(page, '.cod-field[data-key="confirm"] .cod-check').click();
+  await sleep(700); // última cotización
+  rec.beforeSubmit = await uiState(page);
+  const lastQuote = [...rec.api].reverse().find((a) => a.path === '/quote' && a.status && a.status < 300);
+  rec.lastQuote = lastQuote ? { body: lastQuote.body, totalCents: lastQuote.response?.totalCents ?? null } : null;
+  await cod(page, '.cod-submit').click({ force: true });
+  await cod(page, '.cod-done').waitFor({ state: 'visible', timeout: 25000 });
+  const submit = rec.api.find((a) => a.path === '/submit' && a.status && a.status < 300);
+  rec.submitBody = submit?.body ?? null;
+  rec.submissionId = submit?.response?.submissionId ?? null;
+}
+
+const clickCard = (page, qty) => cod(page, `.cod-offer[data-qty="${qty}"]`).click({ force: true });
+const addonEl = (page, title) => cod(page, `[data-addon-id]:has(.cod-bump-title:text-is("${title}"))`);
+
+/** El pedido que creó el worker en Shopify simulado para esta Submission. */
+async function orderOf(submissionId) {
+  const sub = await waitFor(async () => {
+    const s = await prisma.submission.findUnique({ where: { id: submissionId } });
+    return s && s.shopifyOrderId ? s : null;
+  }, 30000, 300);
+  if (!sub) return { sub: await prisma.submission.findUnique({ where: { id: submissionId } }), order: null };
+  const orders = JSON.parse(fs.readFileSync(path.join(OUT, 'shopify-orders.json'), 'utf8'));
+  const o = orders.find((x) => x.id === sub.shopifyOrderId);
+  return { sub, order: o?.input?.order ?? null };
+}
+
+const NAME = (v) => (v === FIX.VARIANT_GID ? FIX.PRODUCT_TITLE : FIX.EXTRA_VARIANTS[v]?.title ?? v);
+const fmtLines = (lines) => lines.map((l) => `${NAME(l.variantId)}×${l.quantity}`).sort().join(' + ') || '(nada)';
+
+/**
+ * Corre un escenario: siembra, navega, pide y compara el pedido con lo esperado.
+ * `expect`: líneas exactas { variantId: cantidad } del pedido en Shopify.
+ */
+async function scenario(browser, id, title, opts) {
+  if (ONLY.length && !ONLY.includes(id)) return;
+  console.log(`\n── ${id}: ${title} ──`);
+  const ids = await seedScenario(opts.seed);
+  const rec = { api: [], pageErrors: [], notes: {} };
+  const { context, page } = await newPage(browser, rec);
+  try {
+    await page.goto(`https://${SHOP}/products/${FIX.PRODUCT_HANDLE}?variant=${FIX.VARIANT_ID}`, { waitUntil: 'domcontentloaded' });
+    await opts.steps({ page, rec, ids, phone: nextPhone() });
+  } catch (e) {
+    rec.flowError = String(e && e.stack || e);
+    try { await page.screenshot({ path: path.join(OUT, `items-${id}-error.png`) }); } catch { /* nada */ }
+  }
+  await context.close();
+  if (rec.flowError) { check(false, `${id}: el cliente completó el flujo`, rec.flowError.split('\n')[0]); return; }
+  for (const [k, v] of Object.entries(rec.notes)) info(`${id}: ${k}`, typeof v === 'string' ? v : JSON.stringify(v));
+  if (opts.ui) opts.ui(rec);
+
+  const { sub, order } = rec.submissionId ? await orderOf(rec.submissionId) : { sub: null, order: null };
+  if (!order) { check(false, `${id}: pedido creado en Shopify`, sub ? `${sub.status} ${sub.lastError ?? ''}` : 'sin submission'); return; }
+  const got = (order.lineItems || []).map((l) => ({ variantId: l.variantId, quantity: l.quantity }));
+  const want = Object.entries(opts.expect).map(([variantId, quantity]) => ({ variantId, quantity }));
+  const same = fmtLines(got) === fmtLines(want) && got.length === want.length;
+  check(same, `${id}: el pedido en Shopify lleva EXACTAMENTE lo elegido`, `pedido: ${fmtLines(got)} · esperado: ${fmtLines(want)} · /submit qty=${rec.submitBody?.qty} extras=${JSON.stringify((rec.submitBody?.acceptedAddons || []).map((a) => NAME(a.variantId)))}`);
+  // El total que vio el cliente en el botón (última cotización) es el que se cobra.
+  if (rec.lastQuote?.totalCents != null) {
+    check(rec.lastQuote.totalCents === sub.totals.totalCents, `${id}: el total del botón es el que se cobra`,
+      `botón (última /quote) RD$${rec.lastQuote.totalCents / 100} · cobrado RD$${sub.totals.totalCents / 100}`);
+  }
+  if (rec.pageErrors.length) check(false, `${id}: sin errores de JavaScript`, rec.pageErrors.join(' | '));
+}
+
+async function main() {
+  // Diseño con el total en el botón «Finalizar pedido» (así se ve qué cotiza el formulario).
+  await prisma.theme.create({ data: { shopId: SEED.shopId, name: 'E2E', isDefault: true, tokens: { submit: { priceDisplay: 'total' } } } });
+
+  const browser = await chromium.launch();
+  const P = FIX.VARIANT_GID;
+  // Extra «Funda» que no se ofrece en Santo Domingo: al elegir la provincia, el
+  // formulario repinta ofertas y extras (como en una tienda con reglas por provincia).
+  const funda = { key: 'C', kind: 'ORDER_BUMP', variantId: C_VARIANT, title: 'Funda', priceCents: 20000, provinces: { mode: 'except', codes: [SD] } };
+
+  await scenario(browser, 'S0', 'control: quita la oferta marcada de inicio y cambia de provincia', {
+    seed: { offers: [{ key: 'o2', minQty: 2, bundlePriceCents: 260000 }, { key: 'o3', minQty: 3, bundlePriceCents: 360000, preselected: true }], addons: [funda] },
+    steps: async ({ page, rec, phone }) => {
+      await openForm(page);
+      rec.notes['al abrir'] = (await uiState(page)).checkedQty;
+      await clickCard(page, 1);
+      await fillContact(page, phone);
+      await chooseProvince(page, SD);
+      rec.notes['tras elegir provincia'] = (await uiState(page)).checkedQty;
+      await fillAddressAndSubmit(page, rec);
+    },
+    ui: (rec) => check(rec.beforeSubmit?.checkedQty === 1, 'S0: la tarjeta «1 unidad» sigue marcada', `marcada: ${rec.beforeSubmit?.checkedQty}`),
+    expect: { [P]: 1 },
+  });
+
+  await scenario(browser, 'S1', 'ofertas solo en algunas provincias: aparecen al elegir la provincia', {
+    seed: { offers: [
+      { key: 'o2', minQty: 2, bundlePriceCents: 260000, provinces: { mode: 'only', codes: [SD, STI] } },
+      { key: 'o3', minQty: 3, bundlePriceCents: 360000, preselected: true, provinces: { mode: 'only', codes: [SD, STI] } },
+    ] },
+    steps: async ({ page, rec, phone }) => {
+      await openForm(page);
+      rec.notes['tarjetas al abrir'] = (await uiState(page)).cards.length;
+      await fillContact(page, phone);
+      await chooseProvince(page, SD);
+      rec.notes['tras elegir provincia (sin tocar tarjetas)'] = await uiState(page);
+      await fillAddressAndSubmit(page, rec);
+    },
+    ui: (rec) => check(rec.beforeSubmit?.checkedQty === 1, 'S1: elegir la provincia no le cambia la cantidad (sigue en 1)', `marcada: ${rec.beforeSubmit?.checkedQty}`),
+    expect: { [P]: 1 },
+  });
+
+  await scenario(browser, 'S2', 'la oferta elegida no existe en la provincia nueva', {
+    seed: { offers: [
+      { key: 'o2', minQty: 2, bundlePriceCents: 260000, provinces: { mode: 'except', codes: [STI] } },
+      { key: 'o3', minQty: 3, bundlePriceCents: 360000, preselected: true },
+    ] },
+    steps: async ({ page, rec, phone }) => {
+      await openForm(page);
+      rec.notes['al abrir'] = (await uiState(page)).checkedQty;
+      await clickCard(page, 2);
+      await fillContact(page, phone);
+      await chooseProvince(page, STI);
+      rec.notes['tras elegir Santiago'] = await uiState(page);
+      await fillAddressAndSubmit(page, rec);
+    },
+    ui: (rec) => check(rec.beforeSubmit?.checkedQty !== 3, 'S2: no vuelve sola la oferta de 3 que el cliente quitó', `marcada: ${rec.beforeSubmit?.checkedQty}`),
+    expect: { [P]: 1 },
+  });
+
+  await scenario(browser, 'S3', 'cantidad de la página: el cliente elige 1 en el formulario, cierra y vuelve a abrir', {
+    seed: { offers: [{ key: 'o2', minQty: 2, bundlePriceCents: 260000 }] },
+    steps: async ({ page, rec, phone }) => {
+      await page.locator('#Quantity').waitFor();
+      await page.locator('#Quantity').fill('2'); // la página tenía 2 (el cliente la tocó antes)
+      await openForm(page);
+      rec.notes['al abrir'] = (await uiState(page)).checkedQty;
+      await clickCard(page, 1);
+      await fillContact(page, phone);
+      await chooseProvince(page, SD);
+      // Cierra la ventana (X) y la vuelve a abrir.
+      await cod(page, '.cod-modal-close').click();
+      await sleep(500);
+      await page.locator('[data-cod-auto] .cod-trigger').click({ force: true });
+      await cod(page, '.cod-form').waitFor({ state: 'visible', timeout: 10000 });
+      await sleep(400);
+      rec.notes['al volver a abrir'] = (await uiState(page)).checkedQty;
+      await fillAddressAndSubmit(page, rec);
+    },
+    ui: (rec) => check(rec.beforeSubmit?.checkedQty === 1, 'S3: al volver a abrir sigue «1 unidad» (lo que eligió)', `marcada: ${rec.beforeSubmit?.checkedQty}`),
+    expect: { [P]: 1 },
+  });
+
+  await scenario(browser, 'S4', 'extra con mínimo de compra: lo marca con 3 unidades, baja a 1 y elige provincia', {
+    seed: {
+      offers: [{ key: 'o2', minQty: 2, bundlePriceCents: 260000 }, { key: 'o3', minQty: 3, bundlePriceCents: 360000, preselected: true }],
+      addons: [{ key: 'B', kind: 'ORDER_BUMP', variantId: BUMP_VARIANT, title: 'Garantía extendida', priceCents: 30000, minCartCents: 2 * FIX.PRICE_CENTS }, funda],
+    },
+    steps: async ({ page, rec, phone }) => {
+      await openForm(page);
+      await addonEl(page, 'Garantía extendida').locator('.cod-bump-box').click();
+      await clickCard(page, 1);
+      await fillContact(page, phone);
+      await chooseProvince(page, SD);
+      rec.notes['tras elegir provincia'] = await uiState(page);
+      await fillAddressAndSubmit(page, rec);
+    },
+    ui: (rec) => {
+      const shown = (rec.beforeSubmit?.addons || []).some((a) => a.title === 'Garantía extendida');
+      const inBody = (rec.submitBody?.acceptedAddons || []).some((a) => a.variantId === BUMP_VARIANT);
+      check(shown || !inBody, 'S4: no se manda un extra que ya no se ve en el formulario', `se ve: ${shown} · va en /submit: ${inBody}`);
+    },
+    // El extra dejó de ofrecerse (1 unidad < mínimo) y ya no se ve: no entra.
+    expect: { [P]: 1 },
+  });
+
+  await scenario(browser, 'S5', 'downsell elegido y luego cambia la provincia', {
+    seed: { addons: [
+      { key: 'U', kind: 'UPSELL', variantId: UP_VARIANT, title: 'Pack premium', priceCents: 90000 },
+      { key: 'D', kind: 'DOWNSELL', variantId: DOWN_VARIANT, title: 'Pack básico', priceCents: 50000, replaces: 'U' },
+      funda,
+    ] },
+    steps: async ({ page, rec, phone }) => {
+      await openForm(page);
+      const up = addonEl(page, 'Pack premium').locator('.cod-upsell-add');
+      await up.click(); await up.click(); // añade y quita el upsell → sale el downsell
+      await addonEl(page, 'Pack básico').locator('.cod-upsell-add').click();
+      await fillContact(page, phone);
+      await chooseProvince(page, SD);
+      rec.notes['tras elegir provincia'] = await uiState(page);
+      await fillAddressAndSubmit(page, rec);
+    },
+    ui: (rec) => {
+      const d = (rec.beforeSubmit?.addons || []).find((a) => a.title === 'Pack básico');
+      check(d?.on === true, 'S5: el downsell elegido se sigue viendo marcado', d ? `marcado: ${d.on}` : 'ya no se ve');
+    },
+    expect: { [P]: 1, [DOWN_VARIANT]: 1 },
+  });
+
+  await scenario(browser, 'S6', 'control: marca y desmarca un bump, añade el upsell y cambia la provincia', {
+    seed: { addons: [
+      { key: 'B2', kind: 'ORDER_BUMP', variantId: B2_VARIANT, title: 'Llavero', priceCents: 15000 },
+      { key: 'U', kind: 'UPSELL', variantId: UP_VARIANT, title: 'Pack premium', priceCents: 90000 },
+      funda,
+    ] },
+    steps: async ({ page, rec, phone }) => {
+      await openForm(page);
+      const box = addonEl(page, 'Llavero').locator('.cod-bump-box');
+      await box.click(); await box.click();
+      await addonEl(page, 'Pack premium').locator('.cod-upsell-add').click();
+      await fillContact(page, phone);
+      await chooseProvince(page, SD);
+      rec.notes['tras elegir provincia'] = await uiState(page);
+      await fillAddressAndSubmit(page, rec);
+    },
+    ui: (rec) => {
+      const b = (rec.beforeSubmit?.addons || []).find((a) => a.title === 'Llavero');
+      check(b && b.on === false, 'S6: el bump desmarcado sigue desmarcado', b ? `marcado: ${b.on}` : 'no se ve');
+    },
+    expect: { [P]: 1, [UP_VARIANT]: 1 },
+  });
+
+  await scenario(browser, 'S7', 'control: con la ventana cerrada cambia la cantidad en la página y vuelve a abrir', {
+    seed: { offers: [{ key: 'o2', minQty: 2, bundlePriceCents: 260000 }, { key: 'o3', minQty: 3, bundlePriceCents: 360000 }] },
+    steps: async ({ page, rec, phone }) => {
+      await page.locator('#Quantity').waitFor();
+      await page.locator('#Quantity').fill('2');
+      await openForm(page);
+      rec.notes['al abrir'] = (await uiState(page)).checkedQty;
+      await fillContact(page, phone);
+      await chooseProvince(page, SD);
+      await cod(page, '.cod-modal-close').click();
+      await sleep(500);
+      await page.locator('#Quantity').fill('3'); // la cambia en la página: el formulario la sigue
+      await page.locator('#Quantity').dispatchEvent('change');
+      await page.locator('[data-cod-auto] .cod-trigger').click({ force: true });
+      await cod(page, '.cod-form').waitFor({ state: 'visible', timeout: 10000 });
+      await sleep(400);
+      rec.notes['al volver a abrir'] = (await uiState(page)).checkedQty;
+      await fillAddressAndSubmit(page, rec);
+    },
+    ui: (rec) => check(rec.beforeSubmit?.checkedQty === 3, 'S7: sigue la cantidad nueva de la página (3)', `marcada: ${rec.beforeSubmit?.checkedQty}`),
+    expect: { [FIX.VARIANT_GID]: 3 },
+  });
+
+  await browser.close();
+  await prisma.$disconnect();
+  fs.writeFileSync(path.join(OUT, 'items-report.json'), JSON.stringify(results, null, 2));
+  const failed = results.filter((r) => !r.ok);
+  console.log(`\n${failed.length ? '\x1b[31m' : '\x1b[32m'}${results.length - failed.length}/${results.length} comprobaciones OK${failed.length ? ` · ${failed.length} FALLARON` : ''}\x1b[0m`);
+  process.exit(failed.length ? 1 : 0);
+}
+
+main().catch((e) => { console.error(e); process.exit(2); });
