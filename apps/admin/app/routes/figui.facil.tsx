@@ -332,6 +332,8 @@ export default function EditorFacil() {
   const setOfferColor = (c: string) => upTok((t) => ({ ...t, offerCard: { ...t.offerCard, accent: c } }));
   const offerGlow = tok.offerCard.glow !== false;
   const setOfferGlow = (v: boolean) => upTok((t) => ({ ...t, offerCard: { ...t.offerCard, glow: v } }));
+  const offerLayout = tok.offerCard.layout ?? 'list';
+  const setOfferLayout = (v: 'list' | 'row') => upTok((t) => ({ ...t, offerCard: { ...t.offerCard, layout: v } }));
   const triggerIcon = tok.trigger.iconType === 'svg' ? tok.trigger.iconName : tok.trigger.iconType === 'none' ? '' : undefined;
   const setTriggerIcon = (n: string) => upTok((t) => ({ ...t, trigger: { ...t.trigger, ...(n ? { iconType: 'svg' as const, iconName: n } : { iconType: 'none' as const }) } }));
   const submitIcon = tok.submit.iconType === 'svg' ? tok.submit.iconName : tok.submit.iconType === 'none' ? '' : undefined;
@@ -681,6 +683,11 @@ export default function EditorFacil() {
               </div>
             ))}
             <button type="button" className="ef-btn-ghost" onClick={() => void addProduct()}><Ic s={ProductIcon} />Poner precios a un producto</button>
+            <span className="ef-label">Cómo se ven las ofertas en el formulario</span>
+            <div className="ef-seg" role="radiogroup" aria-label="Cómo se ven las ofertas">
+              <button type="button" role="radio" aria-checked={offerLayout === 'list'} className={offerLayout === 'list' ? 'on' : ''} onClick={() => { setOfferLayout('list'); touch(); }}>Una debajo de otra</button>
+              <button type="button" role="radio" aria-checked={offerLayout === 'row'} className={offerLayout === 'row' ? 'on' : ''} onClick={() => { setOfferLayout('row'); touch(); }}>En fila (más compacto)</button>
+            </div>
             <span className="ef-label">Color del contorno de la oferta elegida</span>
             <div className="ef-colors" role="radiogroup" aria-label="Color del contorno de la oferta elegida">
               {OFFER_COLORS.map((c) => (

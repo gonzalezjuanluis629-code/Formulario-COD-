@@ -844,7 +844,9 @@ function renderOffers(host, config, state, onChange) {
   if (pre && state.qty === 1 && !state.qtyFromPage && !state.preselectDone) state.qty = pre.minQty;
   state.preselectDone = true;
   const wrap = document.createElement("div");
-  wrap.className = "cod-offers";
+  const row = style.layout === "row";
+  wrap.className = `cod-offers${row ? ` cod-offers-row${cards.length > 4 ? " cod-offers-scroll" : ""}` : ""}`;
+  if (row) wrap.style.setProperty("--cod-offer-cols", String(Math.min(cards.length, 4)));
   wrap.setAttribute("role", "radiogroup");
   wrap.setAttribute("aria-label", "Cantidad");
   wrap.innerHTML = cards.map((o) => {
@@ -985,7 +987,7 @@ function renderForm(root, config, state, handlers) {
   for (const f of fields) (f.belowSubmit ? below : box).appendChild(renderField(f, config, state, () => update(root, state)));
   if (!below.childElementCount) below.remove();
   if (config.addons.length) {
-    void import("./addons-Dof_iS_O.js").then(({ renderAddons }) => {
+    void import("./addons-BSeAm93_.js").then(({ renderAddons }) => {
       renderAddons(root.querySelector(".cod-addons-slot"), config, state, () => update(root, state));
     });
   }
@@ -1329,7 +1331,7 @@ function repaintOffers(root, state) {
   }
   const addonsSlot = root.querySelector(".cod-addons-slot");
   if (addonsSlot && config.addons.length) {
-    void import("./addons-Dof_iS_O.js").then(({ renderAddons }) => {
+    void import("./addons-BSeAm93_.js").then(({ renderAddons }) => {
       addonsSlot.innerHTML = "";
       renderAddons(addonsSlot, config, state, () => update(root, state));
     });
@@ -1624,6 +1626,26 @@ ${cardAnimationCss("cod-card", '.cod-bump-on,.cod-upsell-on,.cod-offer[aria-chec
 .cod-offer-price{display:flex;flex-direction:column;align-items:flex-end;flex-shrink:0;line-height:1.1}
 .cod-offer-price b{font-size:17px;font-weight:800}
 .cod-offer-price s{font-size:12px;color:var(--cod-muted);margin-top:3px}
+/* Ofertas en fila: 1 · 2 · 3 lado a lado, compactas (el formulario no se alarga). */
+.cod-offers-row{grid-template-columns:repeat(var(--cod-offer-cols,3),minmax(0,1fr));gap:6px;padding-top:5px;margin-bottom:12px}
+.cod-offers-scroll{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(88px,1fr);overflow-x:auto;
+  padding:9px 5px 8px;margin:0 -5px 12px;scrollbar-width:thin}
+.cod-offers-row .cod-offer{flex-direction:column;justify-content:flex-start;gap:1px;padding:19px 4px 7px;text-align:center;min-width:0;height:100%;
+  border-radius:calc(var(--cod-radius) + 3px)}
+.cod-offers-row .cod-offer-has-badge{margin-top:0}
+.cod-offers-row .cod-offer[aria-checked="true"]{box-shadow:var(--cod-offer-glow,0 0 0 3px color-mix(in srgb,var(--cod-offer-accent) 16%,transparent))}
+.cod-offers-row .cod-offer-ribbon,.cod-offers-row .cod-offer-ribbon-left{left:50%;right:auto;transform:translateX(-50%);top:-8px;
+  max-width:calc(100% - 6px);padding:2px 6px;font-size:7.5px;letter-spacing:.03em;gap:3px;overflow:hidden}
+.cod-offers-row .cod-offer-ribbon span{overflow:hidden;text-overflow:ellipsis}
+.cod-offers-row .cod-offer-dot{position:absolute;top:6px;left:6px;width:13px;height:13px;border-width:1.5px}
+.cod-offers-row .cod-offer[aria-checked="true"] .cod-offer-dot::after{inset:2px}
+.cod-offers-row .cod-offer-text{display:contents}
+.cod-offers-row .cod-offer-text b{order:1;font-size:12px;line-height:1.15}
+.cod-offers-row .cod-offer-text small{order:2;font-size:9.5px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.cod-offers-row .cod-offer-price{order:3;align-items:center;margin-top:1px}
+.cod-offers-row .cod-offer-price b{font-size:13.5px}
+.cod-offers-row .cod-offer-price s{font-size:9.5px;margin-top:0}
+.cod-offers-row .cod-offer-save{order:4;margin-top:2px;padding:1px 6px;font-size:9px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .cod-addons{display:grid;gap:9px;margin-top:4px}
 .cod-has-tag{margin-top:12px}
 .cod-tag{position:absolute;top:-12px;z-index:3;display:inline-flex;align-items:center;gap:6px;max-width:calc(100% - 24px);
@@ -1791,7 +1813,7 @@ async function mount(opts) {
   root.className = "cod-root";
   shadow.appendChild(root);
   root.innerHTML = `<div class="cod-skeleton"><span></span><span></span><span></span></div>`;
-  if (host.dataset.mode !== "embedded") void import("./trigger-BewRWREk.js").catch(() => void 0);
+  if (host.dataset.mode !== "embedded") void import("./trigger-DNAAdGUg.js").catch(() => void 0);
   let config;
   try {
     config = await api.config(opts.productId, opts.variantId);
@@ -1859,7 +1881,7 @@ ${config.tokens.customCss}`;
   };
   const mode = isCart ? "popup" : host.dataset.mode === "popup" || host.dataset.mode === "embedded" ? host.dataset.mode : config.displayMode === "POPUP" ? "popup" : "embedded";
   if (mode === "popup") {
-    const { renderTrigger } = await import("./trigger-BewRWREk.js");
+    const { renderTrigger } = await import("./trigger-DNAAdGUg.js");
     root.innerHTML = "";
     root.classList.add("cod-root-trigger");
     const floating = host.dataset.floating === "true";
@@ -1903,7 +1925,7 @@ function preloadParts(config) {
   if (preloaded) return;
   preloaded = true;
   const go = () => {
-    if (config.addons.length) void import("./addons-Dof_iS_O.js").catch(() => void 0);
+    if (config.addons.length) void import("./addons-BSeAm93_.js").catch(() => void 0);
     if (config.fields.some((f) => f.type === "location")) {
       void import("./map-BOUckXBW.js").catch(() => void 0);
       try {
@@ -2225,7 +2247,7 @@ ${config.tokens.customCss}`;
     layer.className = "cod-root cod-exit-layer";
     layer.hidden = true;
     body.insertBefore(layer, formRoot);
-    void import("./exit-B5QpeTt9.js").then(({ createExitFlow }) => {
+    void import("./exit-DVdmRhhr.js").then(({ createExitFlow }) => {
       if (closed) return;
       exitFlow = createExitFlow({
         cfg: exitCfg,

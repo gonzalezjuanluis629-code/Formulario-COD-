@@ -236,6 +236,9 @@ export const ThemeTokensSchema = z.object({
      *  caja de ofertas): el precio de la oferta se aplica igual con la cantidad
      *  que el cliente eligió en la página. */
     showInForm: z.boolean().default(true),
+    /** Cómo se ponen las tarjetas: una debajo de otra ('list', como siempre) o
+     *  en una sola fila, más compactas ('row': 1 · 2 · 3 lado a lado). */
+    layout: z.enum(['list', 'row']).default('list'),
   }).default({}),
   /** Botón «Aplicar» del código de descuento. */
   applyBg: z.string().default('#111111'),

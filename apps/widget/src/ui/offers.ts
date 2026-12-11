@@ -54,7 +54,10 @@ export function renderOffers(host: HTMLElement, config: WidgetConfig, state: For
   state.preselectDone = true;
 
   const wrap = document.createElement('div');
-  wrap.className = 'cod-offers';
+  // En fila: todas en una sola línea (más de 4 se deslizan de lado, sin bajar a otra línea).
+  const row = style.layout === 'row';
+  wrap.className = `cod-offers${row ? ` cod-offers-row${cards.length > 4 ? ' cod-offers-scroll' : ''}` : ''}`;
+  if (row) wrap.style.setProperty('--cod-offer-cols', String(Math.min(cards.length, 4)));
   wrap.setAttribute('role', 'radiogroup');
   wrap.setAttribute('aria-label', 'Cantidad');
 

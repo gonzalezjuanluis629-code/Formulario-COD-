@@ -82,7 +82,7 @@ async function seedScenario({ offers = [], addons = [] }) {
     const row = await prisma.offer.create({
       data: {
         shopId: SEED.shopId, name: o.title ?? `${o.minQty} unidades`, type: 'QUANTITY', priority: prio--,
-        payload: { minQty: o.minQty, bundlePriceCents: o.bundlePriceCents ?? null, preselected: !!o.preselected, provinces: o.provinces ?? ALL, title: o.title ?? '' },
+        payload: { minQty: o.minQty, bundlePriceCents: o.bundlePriceCents ?? null, preselected: !!o.preselected, provinces: o.provinces ?? ALL, title: o.title ?? '', badge: o.badge ?? '', subtitle: o.subtitle ?? '' },
       },
     });
     ids[o.key] = row.id;
@@ -107,7 +107,7 @@ let phoneSeq = 0;
 function nextPhone() { phoneSeq += 1; return `809 55${String(phoneSeq).padStart(1, '0')} ${String(1000 + phoneSeq * 37).slice(-4)}`; }
 
 async function newPage(browser, rec) {
-  const context = await browser.newContext({ viewport: { width: 412, height: 860 }, isMobile: true, locale: 'es-DO' });
+  const context = await browser.newContext({ viewport: { width: Number(process.env.E2E_VW || 412), height: 860 }, isMobile: true, locale: 'es-DO' });
   await context.route('**/*', async (route) => {
     const req = route.request();
     const url = req.url();
@@ -416,6 +416,43 @@ async function main() {
     ui: (rec) => check(rec.beforeSubmit?.checkedQty === 3, 'S7: sigue la cantidad nueva de la página (3)', `marcada: ${rec.beforeSubmit?.checkedQty}`),
     expect: { [FIX.VARIANT_GID]: 3 },
   });
+
+  // Ofertas EN FILA (diseño compacto): 1 · 2 · 3 en una sola línea, y el pedido igual.
+  const shot = process.env.E2E_SCREENSHOT_DIR;
+  for (const layout of ['row', 'list']) {
+    await prisma.theme.updateMany({ where: { shopId: SEED.shopId }, data: { tokens: { submit: { priceDisplay: 'total' }, offerCard: { layout } } } });
+    await scenario(browser, layout === 'row' ? 'S8' : 'S9', layout === 'row' ? 'ofertas en fila (compacto)' : 'ofertas una debajo de otra (como siempre)', {
+      seed: { offers: [
+        { key: 'o1', minQty: 1, title: '1 unidad' },
+        { key: 'o2', minQty: 2, bundlePriceCents: 260000, title: '2 unidades', preselected: true, badge: 'Más vendido' },
+        { key: 'o3', minQty: 3, bundlePriceCents: 360000, title: '3 unidades', badge: 'Mejor precio', subtitle: 'Envío prioritario incluido' },
+      ] },
+      steps: async ({ page, rec, phone }) => {
+        await openForm(page);
+        rec.notes.filas = await page.evaluate(() => {
+          const r = document.querySelector('[data-cod-modal]')?.shadowRoot;
+          const cards = [...(r?.querySelectorAll('.cod-offer') ?? [])].map((b) => b.getBoundingClientRect());
+          const wrap = r?.querySelector('.cod-offers')?.getBoundingClientRect();
+          return { tops: [...new Set(cards.map((c) => Math.round(c.top)))].length, n: cards.length, alto: Math.round(wrap?.height ?? 0), dentro: cards.every((c) => wrap && c.right <= wrap.right + 1 && c.left >= wrap.left - 1) };
+        });
+        if (shot) {
+          const el = page.locator('[data-cod-modal] .cod-offers');
+          await el.scrollIntoViewIfNeeded();
+          await page.screenshot({ path: path.join(shot, `ofertas-${layout}.png`) });
+        }
+        await clickCard(page, 3);
+        await fillContact(page, phone);
+        await chooseProvince(page, SD);
+        await fillAddressAndSubmit(page, rec);
+      },
+      ui: (rec) => {
+        const f = rec.notes.filas || {};
+        if (layout === 'row') check(f.n === 3 && f.tops === 1 && f.dentro, 'S8: las 3 ofertas van en UNA sola fila, dentro del formulario', JSON.stringify(f));
+        else check(f.n === 3 && f.tops === 3, 'S9: una debajo de otra (como siempre)', JSON.stringify(f));
+      },
+      expect: { [FIX.VARIANT_GID]: 3 },
+    });
+  }
 
   await browser.close();
   await prisma.$disconnect();

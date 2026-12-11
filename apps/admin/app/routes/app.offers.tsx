@@ -402,6 +402,14 @@ export default function Offers() {
                       helpText={card.showInForm
                         ? 'Desmárcalo si las ofertas ya están en tu página de producto: el cliente elige ahí y el formulario cobra con el precio de la oferta.'
                         : 'Las tarjetas no salen en el formulario. El cliente elige la cantidad en tu página y se cobra con el precio de la oferta de esa cantidad.'} />
+                    {card.showInForm && (
+                      <Box paddingBlockStart="300">
+                        <Select label="Cómo se ven las tarjetas" value={card.layout ?? 'list'}
+                          options={[{ label: 'Una debajo de otra', value: 'list' }, { label: 'En fila: 1 · 2 · 3 lado a lado (más compacto)', value: 'row' }]}
+                          onChange={(v) => { setCard({ ...card, layout: v === 'row' ? 'row' : 'list' }); setDirty(true); }}
+                          helpText="En fila, todas las ofertas van en una sola línea y el formulario queda más corto." />
+                      </Box>
+                    )}
                   </Box>
                   {[...offers].sort((a, b) => (parseInt(a.minQty, 10) || 0) - (parseInt(b.minQty, 10) || 0)).map((o) => (
                     <Item key={o.id} open={open === o.id} onToggle={() => setOpen(open === o.id ? null : o.id)}

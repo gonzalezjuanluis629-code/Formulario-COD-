@@ -1,7 +1,7 @@
 import { fillHelpMessage, helpBannerHtml, helpWhatsappUrl } from "./help-D3iFXhKm.js";
-import { renderExitSurvey, renderExitThanks, renderExitGifts } from "./exit-B5QpeTt9.js";
-import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-wXF3Zd51.js";
-import { renderTrigger } from "./trigger-BewRWREk.js";
+import { renderExitSurvey, renderExitThanks, renderExitGifts } from "./exit-DVdmRhhr.js";
+import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-C4ZUJbmz.js";
+import { renderTrigger } from "./trigger-DNAAdGUg.js";
 let lastFocus = null;
 let lastSelected = null;
 let lastFormKey = "";
@@ -49,6 +49,7 @@ ${PREVIEW_CSS}`;
     tokens.offerCard.showCompare,
     tokens.offerCard.showSave,
     tokens.offerCard.showInForm,
+    tokens.offerCard.layout,
     (_b = opts.offers) != null ? _b : [],
     (_c = opts.addons) != null ? _c : [],
     (_d = opts.unitPriceCents) != null ? _d : 0,
