@@ -482,6 +482,37 @@ async function main() {
     expect: { [FIX.VARIANT_GID]: 3 },
   });
 
+  // La tienda movió las ofertas por cantidad DEBAJO del nombre: salen ahí y el pedido igual.
+  await prisma.theme.updateMany({ where: { shopId: SEED.shopId }, data: { tokens: { submit: { priceDisplay: 'total' }, offerCard: { layout: 'row', afterField: 'fullName' } } } });
+  await scenario(browser, 'S11', 'ofertas movidas debajo del nombre', {
+    seed: { offers: [
+      { key: 'o1', minQty: 1, title: '1 unidad' },
+      { key: 'o2', minQty: 2, bundlePriceCents: 260000, title: '2 unidades' },
+      { key: 'o3', minQty: 3, bundlePriceCents: 360000, title: '3 unidades' },
+    ] },
+    steps: async ({ page, rec, phone }) => {
+      await openForm(page);
+      rec.notes.orden = await page.evaluate(() => {
+        const r = document.querySelector('[data-cod-modal]')?.shadowRoot;
+        const y = (sel) => r?.querySelector(sel)?.getBoundingClientRect().top ?? -1;
+        // Ubicación en modo «Manual» (sin mapa): no sale ningún botón de ubicación.
+        const botones = [...(r?.querySelectorAll('.cod-seg-btn') ?? [])].filter((b) => b.getBoundingClientRect().height > 0).length;
+        return { nombre: Math.round(y('#cod-fullName')), ofertas: Math.round(y('.cod-offers')), whatsapp: Math.round(y('#cod-phone')), botones };
+      });
+      if (shot) await page.screenshot({ path: path.join(shot, 'ofertas-movidas.png') });
+      await clickCard(page, 2);
+      await fillContact(page, phone);
+      await chooseProvince(page, SD);
+      await fillAddressAndSubmit(page, rec);
+    },
+    ui: (rec) => {
+      const o = rec.notes.orden || {};
+      check(o.nombre >= 0 && o.nombre < o.ofertas && o.ofertas < o.whatsapp, 'S11: las ofertas salen debajo del nombre y encima del WhatsApp', JSON.stringify(o));
+      check(o.botones === 0, 'S11: ubicación manual: sin botones de «Escribirla» ni del mapa', `botones visibles: ${o.botones}`);
+    },
+    expect: { [FIX.VARIANT_GID]: 2 },
+  });
+
   await browser.close();
   await prisma.$disconnect();
   fs.writeFileSync(path.join(OUT, 'items-report.json'), JSON.stringify(results, null, 2));

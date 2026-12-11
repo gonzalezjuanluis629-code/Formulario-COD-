@@ -47,6 +47,7 @@ const HTML = `<!DOCTYPE html>
         addons: e.data.addons || [],
         unitPriceCents: e.data.unitPriceCents || 0,
         shipping: e.data.shipping || null,
+        gpsEnabled: e.data.gpsEnabled !== false,
         focus: e.data.focus || null,
         exit: e.data.exit || null,
         help: e.data.help || null,

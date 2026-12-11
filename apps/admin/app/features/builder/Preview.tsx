@@ -14,7 +14,7 @@ const EMPTY_A: Addon[] = [];
 
 export function Preview({
   fields, tokens, selectedKey = null, onSelect, showTrigger = false, offers = EMPTY_O, addons = EMPTY_A, unitPriceCents = 0,
-  hint = 'Haz clic en un campo de la vista previa para editarlo.', focus = null, shipping = null, exit = null, help = null,
+  hint = 'Haz clic en un campo de la vista previa para editarlo.', focus = null, shipping = null, exit = null, help = null, gpsEnabled = true,
 }: {
   fields: Field[];
   tokens: ThemeTokens;
@@ -32,12 +32,14 @@ export function Preview({
   exit?: { screen: 'offer' | 'survey' | 'thanks'; config: ExitIntent } | null;
   /** «¿Necesitas ayuda?»: el banner abajo del formulario. */
   help?: HelpBanner | null;
+  /** false = sin «Usar mi ubicación» (solo escribir la dirección). */
+  gpsEnabled?: boolean;
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const dark = useCodDark();
   const [device, setDevice] = useState<'mobile' | 'desktop'>('mobile');
-  const latest = useRef({ fields, tokens, selectedKey, showTrigger, offers, addons, unitPriceCents, focus, shipping, exit, help });
-  latest.current = { fields, tokens, selectedKey, showTrigger, offers, addons, unitPriceCents, focus, shipping, exit, help };
+  const latest = useRef({ fields, tokens, selectedKey, showTrigger, offers, addons, unitPriceCents, focus, shipping, exit, help, gpsEnabled });
+  latest.current = { fields, tokens, selectedKey, showTrigger, offers, addons, unitPriceCents, focus, shipping, exit, help, gpsEnabled };
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
@@ -57,7 +59,7 @@ export function Preview({
     return () => window.removeEventListener('message', onMessage);
   }, [post]);
 
-  useEffect(() => { post(); }, [dark, fields, tokens, selectedKey, showTrigger, offers, addons, unitPriceCents, focus, shipping, exit, help, post]);
+  useEffect(() => { post(); }, [dark, fields, tokens, selectedKey, showTrigger, offers, addons, unitPriceCents, focus, shipping, exit, help, gpsEnabled, post]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>

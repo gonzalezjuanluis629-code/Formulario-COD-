@@ -20,6 +20,8 @@ export interface PreviewOptions {
   addons?: Addon[];
   /** Precio del producto de ejemplo, en centavos. */
   unitPriceCents?: number;
+  /** false = la tienda quitó «Usar mi ubicación» (solo escribir la dirección). */
+  gpsEnabled?: boolean;
   /** Envío y recargo REALES de la tienda (página «Envíos»). Sin dato = sin envío. */
   shipping?: { defaultShippingCents: number; freeShippingOverCents: number | null; codFeeCents: number } | null;
   /** Zona a la que llevar la vista (al editar ofertas o extras). */
@@ -42,7 +44,7 @@ const PREVIEW_CSS = `
 .cod-field:hover{box-shadow:0 0 0 2px rgba(0,91,211,.25)}
 .cod-field.cod-selected{box-shadow:0 0 0 2px #005bd3}
 .cod-field.cod-selected.cod-hidden{display:block;opacity:.6}
-.cod-field.cod-loc-solo{display:block;opacity:.6}
+.cod-field.cod-selected.cod-loc-solo{display:block;opacity:.6}
 .cod-static .cod-field{animation:none}
 .cod-field.cod-selected::before{content:attr(data-label);position:absolute;top:-9px;right:6px;z-index:2;
   background:#005bd3;color:#fff;font-size:10px;font-weight:600;padding:1px 6px;border-radius:4px}`;
@@ -77,8 +79,8 @@ export function renderPreview(host: HTMLElement, fields: Field[], tokens: ThemeT
 
   // 2) Los campos y textos se redibujan SOLO si cambiaron, y sin animación de entrada.
   const formKey = JSON.stringify([fields, tokens.progressBar, tokens.submit.text, tokens.submit.iconType,
-    tokens.submit.icon, tokens.submit.iconName, tokens.submit.priceDisplay, tokens.submit.depth, tokens.applyDepth, tokens.offerCard.showCompare, tokens.offerCard.showSave, tokens.offerCard.showInForm, tokens.offerCard.layout,
-    opts.offers ?? [], opts.addons ?? [], opts.unitPriceCents ?? 0, opts.shipping ?? null]);
+    tokens.submit.icon, tokens.submit.iconName, tokens.submit.priceDisplay, tokens.submit.depth, tokens.applyDepth, tokens.offerCard.showCompare, tokens.offerCard.showSave, tokens.offerCard.showInForm, tokens.offerCard.layout, tokens.offerCard.afterField,
+    opts.offers ?? [], opts.addons ?? [], opts.unitPriceCents ?? 0, opts.shipping ?? null, opts.gpsEnabled !== false]);
   let root = shadow.querySelector<HTMLElement>('.cod-root');
   if (formKey !== lastFormKey || !root) {
     lastFormKey = formKey;
@@ -152,7 +154,7 @@ function buildForm(root: HTMLElement, fields: Field[], tokens: ThemeTokens, opts
     fields,
     tokens,
     location: {
-      enabled: true, gpsEnabled: true, manualEnabled: true, requireLocation: false,
+      enabled: true, gpsEnabled: opts.gpsEnabled !== false, manualEnabled: true, requireLocation: false,
       lockAfterCapture: true, defaultCenter: { lat: 18.4861, lng: -69.9312 }, defaultZoom: 17,
       gpsLabel: 'Usar mi ubicación actual', gpsHint: 'Tomada del mapa, precisa',
       manualLabel: 'Escribirla', manualHint: 'La escribes tú mismo',

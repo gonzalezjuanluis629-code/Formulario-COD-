@@ -1,7 +1,7 @@
 import { fillHelpMessage, helpBannerHtml, helpWhatsappUrl } from "./help-D3iFXhKm.js";
-import { renderExitSurvey, renderExitThanks, renderExitGifts } from "./exit-DcQJfxTk.js";
-import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-CeUJ8sRb.js";
-import { renderTrigger } from "./trigger-CCMX3ocd.js";
+import { renderExitSurvey, renderExitThanks, renderExitGifts } from "./exit-Top4cMkv.js";
+import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-BUMU1kne.js";
+import { renderTrigger } from "./trigger-w5Jn0qOI.js";
 let lastFocus = null;
 let lastSelected = null;
 let lastFormKey = "";
@@ -12,7 +12,7 @@ const PREVIEW_CSS = `
 .cod-field:hover{box-shadow:0 0 0 2px rgba(0,91,211,.25)}
 .cod-field.cod-selected{box-shadow:0 0 0 2px #005bd3}
 .cod-field.cod-selected.cod-hidden{display:block;opacity:.6}
-.cod-field.cod-loc-solo{display:block;opacity:.6}
+.cod-field.cod-selected.cod-loc-solo{display:block;opacity:.6}
 .cod-static .cod-field{animation:none}
 .cod-field.cod-selected::before{content:attr(data-label);position:absolute;top:-9px;right:6px;z-index:2;
   background:#005bd3;color:#fff;font-size:10px;font-weight:600;padding:1px 6px;border-radius:4px}`;
@@ -50,10 +50,12 @@ ${PREVIEW_CSS}`;
     tokens.offerCard.showSave,
     tokens.offerCard.showInForm,
     tokens.offerCard.layout,
+    tokens.offerCard.afterField,
     (_b = opts.offers) != null ? _b : [],
     (_c = opts.addons) != null ? _c : [],
     (_d = opts.unitPriceCents) != null ? _d : 0,
-    (_e = opts.shipping) != null ? _e : null
+    (_e = opts.shipping) != null ? _e : null,
+    opts.gpsEnabled !== false
   ]);
   let root = shadow.querySelector(".cod-root");
   if (formKey !== lastFormKey || !root) {
@@ -127,7 +129,7 @@ function buildForm(root, fields, tokens, opts) {
     tokens,
     location: {
       enabled: true,
-      gpsEnabled: true,
+      gpsEnabled: opts.gpsEnabled !== false,
       manualEnabled: true,
       requireLocation: false,
       lockAfterCapture: true,

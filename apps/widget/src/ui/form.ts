@@ -34,8 +34,9 @@ export function renderForm(
   root.innerHTML = `
     <form class="cod-form" novalidate>
       ${config.tokens.progressBar ? '<div class="cod-progress"><span></span></div>' : ''}
+      <div class="cod-fields cod-fields-top"></div>
       <div class="cod-offers-slot"></div>
-      <div class="cod-fields"></div>
+      <div class="cod-fields cod-fields-main"></div>
       <div class="cod-addons-slot"></div>
       <div class="cod-form-error" role="alert"></div>
       <button type="submit" class="cod-submit cod-submit-anim-${config.tokens.submit.animation}${config.tokens.submit.depth ? ' cod-depth' : ''}">
@@ -52,7 +53,9 @@ export function renderForm(
     </form>`;
 
   const form = root.querySelector<HTMLFormElement>('.cod-form')!;
-  const box = root.querySelector<HTMLElement>('.cod-fields')!;
+  const box = root.querySelector<HTMLElement>('.cod-fields-main')!;
+  // Lo que la tienda puso ARRIBA de las ofertas por cantidad (las movió más abajo).
+  const top = root.querySelector<HTMLElement>('.cod-fields-top')!;
 
   const offersSlot = root.querySelector<HTMLElement>('.cod-offers-slot')!;
   state.shownKey = shownKeyOf(state);
@@ -63,8 +66,14 @@ export function renderForm(
   const fields = [...config.fields].sort((a, b) => a.order - b.order);
   // Lo marcado «debajo del botón» va después de «Finalizar pedido».
   const below = root.querySelector<HTMLElement>('.cod-fields-below')!;
-  for (const f of fields) (f.belowSubmit ? below : box).appendChild(renderField(f, config, state, () => update(root, state)));
+  // Las ofertas por cantidad van debajo del dato que eligió la tienda (si no, arriba de todo).
+  const anchor = fields.find((f) => f.key === config.tokens.offerCard.afterField && !f.belowSubmit);
+  for (const f of fields) {
+    const el = renderField(f, config, state, () => update(root, state));
+    (f.belowSubmit ? below : anchor && f.order <= anchor.order ? top : box).appendChild(el);
+  }
   if (!below.childElementCount) below.remove();
+  if (!top.childElementCount) top.remove();
 
   // Order bumps / upsells / downsells, entre los campos y el botón.
   if (config.addons.length) {

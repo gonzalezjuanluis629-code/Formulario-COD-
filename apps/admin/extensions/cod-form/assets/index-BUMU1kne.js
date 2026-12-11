@@ -976,8 +976,9 @@ function renderForm(root, config, state, handlers) {
   root.innerHTML = `
     <form class="cod-form" novalidate>
       ${config.tokens.progressBar ? '<div class="cod-progress"><span></span></div>' : ""}
+      <div class="cod-fields cod-fields-top"></div>
       <div class="cod-offers-slot"></div>
-      <div class="cod-fields"></div>
+      <div class="cod-fields cod-fields-main"></div>
       <div class="cod-addons-slot"></div>
       <div class="cod-form-error" role="alert"></div>
       <button type="submit" class="cod-submit cod-submit-anim-${config.tokens.submit.animation}${config.tokens.submit.depth ? " cod-depth" : ""}">
@@ -989,7 +990,8 @@ function renderForm(root, config, state, handlers) {
       <div class="cod-fields cod-fields-below"></div>
     </form>`;
   const form = root.querySelector(".cod-form");
-  const box = root.querySelector(".cod-fields");
+  const box = root.querySelector(".cod-fields-main");
+  const top = root.querySelector(".cod-fields-top");
   const offersSlot = root.querySelector(".cod-offers-slot");
   state.shownKey = shownKeyOf(state);
   renderOffers(offersSlot, config, state, () => update(root, state));
@@ -999,10 +1001,15 @@ function renderForm(root, config, state, handlers) {
   });
   const fields = [...config.fields].sort((a, b) => a.order - b.order);
   const below = root.querySelector(".cod-fields-below");
-  for (const f of fields) (f.belowSubmit ? below : box).appendChild(renderField(f, config, state, () => update(root, state)));
+  const anchor = fields.find((f) => f.key === config.tokens.offerCard.afterField && !f.belowSubmit);
+  for (const f of fields) {
+    const el = renderField(f, config, state, () => update(root, state));
+    (f.belowSubmit ? below : anchor && f.order <= anchor.order ? top : box).appendChild(el);
+  }
   if (!below.childElementCount) below.remove();
+  if (!top.childElementCount) top.remove();
   if (config.addons.length) {
-    void import("./addons-AtodNcoP.js").then(({ renderAddons }) => {
+    void import("./addons-CYzIOpdI.js").then(({ renderAddons }) => {
       renderAddons(root.querySelector(".cod-addons-slot"), config, state, () => update(root, state));
     });
   }
@@ -1346,7 +1353,7 @@ function repaintOffers(root, state) {
   }
   const addonsSlot = root.querySelector(".cod-addons-slot");
   if (addonsSlot && config.addons.length) {
-    void import("./addons-AtodNcoP.js").then(({ renderAddons }) => {
+    void import("./addons-CYzIOpdI.js").then(({ renderAddons }) => {
       addonsSlot.innerHTML = "";
       renderAddons(addonsSlot, config, state, () => update(root, state));
     });
@@ -1397,6 +1404,8 @@ const CSS = `
 
 .cod-fields{display:grid;grid-template-columns:repeat(12,1fr);gap:var(--cod-gap)}
 .cod-fields-below{margin-top:12px}
+.cod-fields-top{margin-bottom:var(--cod-gap)}
+.cod-fields-top+.cod-offers-slot:empty{display:none}
 .cod-field{grid-column:span 12;animation:cod-in .22s var(--cod-ease) both}
 /* En la ventana ya entra todo junto: los campos no se animan uno a uno (más fluido en el móvil). */
 .cod-modal .cod-field{animation:none}
@@ -1828,7 +1837,7 @@ async function mount(opts) {
   root.className = "cod-root";
   shadow.appendChild(root);
   root.innerHTML = `<div class="cod-skeleton"><span></span><span></span><span></span></div>`;
-  if (host.dataset.mode !== "embedded") void import("./trigger-CCMX3ocd.js").catch(() => void 0);
+  if (host.dataset.mode !== "embedded") void import("./trigger-w5Jn0qOI.js").catch(() => void 0);
   let config;
   try {
     config = await api.config(opts.productId, opts.variantId);
@@ -1896,7 +1905,7 @@ ${config.tokens.customCss}`;
   };
   const mode = isCart ? "popup" : host.dataset.mode === "popup" || host.dataset.mode === "embedded" ? host.dataset.mode : config.displayMode === "POPUP" ? "popup" : "embedded";
   if (mode === "popup") {
-    const { renderTrigger } = await import("./trigger-CCMX3ocd.js");
+    const { renderTrigger } = await import("./trigger-w5Jn0qOI.js");
     root.innerHTML = "";
     root.classList.add("cod-root-trigger");
     const floating = host.dataset.floating === "true";
@@ -1940,7 +1949,7 @@ function preloadParts(config) {
   if (preloaded) return;
   preloaded = true;
   const go = () => {
-    if (config.addons.length) void import("./addons-AtodNcoP.js").catch(() => void 0);
+    if (config.addons.length) void import("./addons-CYzIOpdI.js").catch(() => void 0);
     if (config.fields.some((f) => f.type === "location")) {
       void import("./map-BOUckXBW.js").catch(() => void 0);
       try {
@@ -2262,7 +2271,7 @@ ${config.tokens.customCss}`;
     layer.className = "cod-root cod-exit-layer";
     layer.hidden = true;
     body.insertBefore(layer, formRoot);
-    void import("./exit-DcQJfxTk.js").then(({ createExitFlow }) => {
+    void import("./exit-Top4cMkv.js").then(({ createExitFlow }) => {
       if (closed) return;
       exitFlow = createExitFlow({
         cfg: exitCfg,

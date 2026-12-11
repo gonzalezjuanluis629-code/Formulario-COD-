@@ -239,6 +239,9 @@ export const ThemeTokensSchema = z.object({
     /** Cómo se ponen las tarjetas: una debajo de otra ('list', como siempre) o
      *  en una sola fila, más compactas ('row': 1 · 2 · 3 lado a lado). */
     layout: z.enum(['list', 'row']).default('list'),
+    /** Debajo de qué dato del formulario van las tarjetas (clave del campo).
+     *  null = arriba de todo (como siempre). Si ese dato ya no existe, arriba. */
+    afterField: z.string().max(80).nullable().default(null),
   }).default({}),
   /** Botón «Aplicar» del código de descuento. */
   applyBg: z.string().default('#111111'),

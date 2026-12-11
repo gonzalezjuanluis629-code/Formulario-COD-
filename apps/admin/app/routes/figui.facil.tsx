@@ -7,7 +7,7 @@ import { SavedToast } from '../components/SavedToast';
 import { Link, redirect, useFetcher, useLoaderData } from 'react-router';
 import type { ActionFunctionArgs, LoaderFunctionArgs } from 'react-router';
 import {
-  FieldSchema, OfferSchema, ShopSettingsSchema, ThemeTokensSchema, type Field, type Offer, type ThemeTokens,
+  FieldSchema, LocationConfigSchema, OfferSchema, ShopSettingsSchema, ThemeTokensSchema, type Field, type Offer, type ThemeTokens,
 } from '@cod/contracts';
 import { requireShop } from '../lib/shop.server';
 import { pickResources } from '../lib/base';
@@ -48,6 +48,26 @@ const fromOrder = (list: Field[], ids: string[]) => {
   }));
 };
 const shownIds = (list: Field[]) => [...list.filter((f) => !f.belowSubmit).map((f) => f.key), SUBMIT_ROW, ...list.filter((f) => f.belowSubmit).map((f) => f.key)];
+/** Fila de las «Ofertas por cantidad»: se arrastra entre los datos (siempre arriba del botón). */
+const OFFERS_ROW = '__offers__';
+/** Orden que se ve: la fila de ofertas debajo del dato elegido (o arriba de todo). */
+const listIds = (list: Field[], afterField: string | null) => {
+  const ids = shownIds(list);
+  const at = afterField && list.some((f) => f.key === afterField && !f.belowSubmit) ? ids.indexOf(afterField) + 1 : 0;
+  return [...ids.slice(0, at), OFFERS_ROW, ...ids.slice(at)];
+};
+/** Del orden que se ve: los datos (con su lado del botón) y debajo de qué dato van las ofertas. */
+const splitIds = (list: Field[], ids: string[]): { fields: Field[]; afterField: string | null } => {
+  let order = [...ids];
+  // Las ofertas no van debajo del botón: si la llevan ahí, queda justo encima.
+  if (order.indexOf(OFFERS_ROW) > order.indexOf(SUBMIT_ROW)) {
+    order = order.filter((id) => id !== OFFERS_ROW);
+    order.splice(order.indexOf(SUBMIT_ROW), 0, OFFERS_ROW);
+  }
+  const at = order.indexOf(OFFERS_ROW);
+  const prev = at > 0 ? order[at - 1] : null;
+  return { fields: fromOrder(list, order.filter((id) => id !== OFFERS_ROW)), afterField: prev && prev !== SUBMIT_ROW ? prev : null };
+};
 
 /** Fila que se arrastra para cambiar el orden (solo desde el asa, para no estorbar al escribir). */
 function SortableRow({ id, className, children }: { id: string; className: string; children: (handle: HTMLAttributes<HTMLElement>) => ReactNode }) {
@@ -143,10 +163,13 @@ export async function loader({ request }: LoaderFunctionArgs) {
     products,
     advancedOffers: offers.filter((x) => x.active && !isSimple(x.o)).length,
     shipping: { defaultShippingCents: st.defaultShippingCents, freeShippingOverCents: st.freeShippingOverCents, codFeeCents: st.codFeeCents },
+    // Dirección: con «Usar mi ubicación» en el mapa, o solo escribirla.
+    locMode: (LocationConfigSchema.parse((shop.settings as { location?: unknown } | null)?.location ?? {}).gpsEnabled ? 'map' : 'manual') as LocMode,
   };
 }
 
 type Result = { ok: boolean; message: string };
+type LocMode = 'map' | 'manual';
 
 /**
  * Al guardar, la pantalla ya tiene lo último: no se vuelve a pedir todo al
@@ -168,6 +191,7 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result> {
     ship?: ShipDraft;
     coupons?: Coupon[];
     after?: AfterOrder;
+    locMode?: LocMode;
   };
   const form = await db.form.findFirst({ where: { shopId: shop.id, status: { not: 'ARCHIVED' } }, orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }] });
   if (!form) return { ok: false, message: 'No se encontró el formulario.' };
@@ -239,7 +263,7 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result> {
   ]);
 
   // 4) Envío y 6) después del pedido (ajustes de la tienda).
-  if (body.ship || body.after) {
+  if (body.ship || body.after || body.locMode) {
     const fresh = await db.shop.findUniqueOrThrow({ where: { id: shop.id } });
     const st = ShopSettingsSchema.parse(fresh.settings ?? {});
     const next = { ...(fresh.settings as object) } as Record<string, unknown>;
@@ -258,6 +282,11 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result> {
         redirectTarget: body.after.target,
         whatsapp: { ...st.confirmation.whatsapp, enabled: body.after.target === 'whatsapp', phone, messageTemplate: body.after.waText.trim() || st.confirmation.whatsapp.messageTemplate },
       };
+    }
+    if (body.locMode) {
+      // «Solo escribirla»: sin el botón del mapa (escribir la dirección siempre queda).
+      const loc = LocationConfigSchema.parse((fresh.settings as { location?: unknown } | null)?.location ?? {});
+      next.location = { ...loc, gpsEnabled: body.locMode === 'map', manualEnabled: true };
     }
     const checked = ShopSettingsSchema.safeParse(next);
     if (!checked.success) return { ok: false, message: 'Algún ajuste no es válido. Revísalo.' };
@@ -352,6 +381,7 @@ export default function EditorFacil() {
   const [ship, setShip] = useState<ShipDraft>(data.ship);
   const [coupons, setCoupons] = useState<Coupon[]>(data.coupons);
   const [after, setAfter] = useState<AfterOrder>(data.after);
+  const [locMode, setLocMode] = useState<LocMode>(data.locMode);
   const upShip = (p: Partial<ShipDraft>) => { setShip((x) => ({ ...x, ...p })); setDirty(true); };
   const upAfter = (p: Partial<AfterOrder>) => { setAfter((x) => ({ ...x, ...p })); setDirty(true); };
   const upCoupon = (i: number, p: Partial<Coupon>) => { setCoupons((l) => l.map((c, j) => (j === i ? { ...c, ...p } : c))); setDirty(true); };
@@ -365,16 +395,22 @@ export default function EditorFacil() {
 
   const touch = () => setDirty(true);
   const setField = (i: number, p: Partial<Field>) => { setFields((l) => l.map((f, j) => (j === i ? { ...f, ...p } : f))); touch(); };
-  // Subir / Bajar: pasa también por encima o por debajo del botón «Finalizar pedido».
-  const move = (i: number, d: -1 | 1) => {
-    setFields((l) => {
-      const ids = shownIds(l);
-      const from = ids.indexOf(l[i]?.key ?? '');
-      const to = from + d;
-      if (from < 0 || to < 0 || to >= ids.length) return l;
-      return fromOrder(l, arrayMove(ids, from, to));
-    });
+  // Dónde van las ofertas por cantidad (debajo de qué dato; null = arriba de todo).
+  const offersAfter = tok.offerCard.afterField ?? null;
+  const ids = listIds(fields, offersAfter);
+  /** Aplica un orden nuevo de la lista (datos, botón y fila de ofertas). */
+  const applyOrder = (next: string[]) => {
+    const r = splitIds(fields, next);
+    setFields(r.fields);
+    if (r.afterField !== offersAfter) upTok((t) => ({ ...t, offerCard: { ...t.offerCard, afterField: r.afterField } }));
     touch();
+  };
+  // Subir / Bajar: pasa también por encima o por debajo del botón «Finalizar pedido» y de las ofertas.
+  const move = (i: number, d: -1 | 1) => {
+    const from = ids.indexOf(fields[i]?.key ?? '');
+    const to = from + d;
+    if (from < 0 || to < 0 || to >= ids.length) return;
+    applyOrder(arrayMove(ids, from, to));
   };
   const remove = (i: number) => { setFields((l) => reindex(l.filter((_, j) => j !== i))); touch(); };
   // Arrastrar para cambiar el orden (con el ratón, el dedo o el teclado desde el asa).
@@ -385,13 +421,10 @@ export default function EditorFacil() {
   const onDragEnd = (e: DragEndEvent) => {
     const { active, over } = e;
     if (!over || active.id === over.id) return;
-    setFields((l) => {
-      const ids = shownIds(l);
-      const from = ids.indexOf(String(active.id));
-      const to = ids.indexOf(String(over.id));
-      return from < 0 || to < 0 ? l : fromOrder(l, arrayMove(ids, from, to));
-    });
-    touch();
+    const from = ids.indexOf(String(active.id));
+    const to = ids.indexOf(String(over.id));
+    if (from < 0 || to < 0) return;
+    applyOrder(arrayMove(ids, from, to));
   };
   const add = (make: (o: number) => Field) => { const f = make(fields.length + 1); setFields((l) => reindex(arrange([...l, f]))); setAddOpen(false); touch(); window.setTimeout(() => document.querySelector(`[data-fkey="${f.key}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); };
 
@@ -409,7 +442,7 @@ export default function EditorFacil() {
   };
 
   const save = () => fetcher.submit(
-    { data: JSON.stringify({ fields, tokens: tok, where, products, ship, coupons, after }) },
+    { data: JSON.stringify({ fields, tokens: tok, where, products, ship, coupons, after, locMode }) },
     { method: 'post' },
   );
 
@@ -452,9 +485,26 @@ export default function EditorFacil() {
               </div>
             )}
             <DndContext id="ef-fields-dnd" sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-            <SortableContext items={shownIds(fields)} strategy={verticalListSortingStrategy}>
+            <SortableContext items={ids} strategy={verticalListSortingStrategy}>
             <ul className="ef-fields">
-              {shownIds(fields).map((id) => {
+              {ids.map((id) => {
+                if (id === OFFERS_ROW) {
+                  const first = ids.indexOf(OFFERS_ROW) === 0;
+                  return (
+                    <SortableRow key={id} id={id} className="ef-field ef-submitrow ef-offersrow">{(handle) => (<>
+                      <button type="button" className="ef-grip" aria-label="Arrastrar las ofertas por cantidad para cambiar dónde salen" title="Arrastra para cambiar el orden" {...handle}>
+                        <Ic s={DragHandleIcon} />
+                      </button>
+                      <div className="ef-main">
+                        <span className="ef-kind"><Ic s={ProductIcon} size={14} />Ofertas por cantidad</span>
+                        <span className="ef-offerspv"><i>1</i><i className="on">2</i><i>3</i></span>
+                        <span className="ef-submithint">{first
+                          ? 'Salen arriba de todo. Arrastra esta fila para ponerlas más abajo, entre los datos.'
+                          : 'Salen aquí, debajo del dato de arriba. Arrástrala para moverlas.'}</span>
+                      </div>
+                    </>)}</SortableRow>
+                  );
+                }
                 if (id === SUBMIT_ROW) {
                   const hasBelow = fields.some((x) => x.belowSubmit);
                   return (
@@ -496,6 +546,15 @@ export default function EditorFacil() {
                         <input className="ef-input" value={name} aria-label="Nombre del dato"
                           placeholder={f.type === 'image' ? 'Enlace (URL) de la imagen' : f.type === 'video' ? 'Enlace del video' : isCheck ? 'Texto de la casilla' : isContent ? 'Escribe el texto' : 'Nombre del dato'}
                           onChange={(e) => setField(i, usesContent ? { content: e.target.value } : { label: e.target.value })} />
+                      )}
+                      {f.type === 'location' && (
+                        <div className="ef-seg small ef-locmode" role="radiogroup" aria-label="Cómo pone el cliente su dirección">
+                          <button type="button" role="radio" aria-checked={locMode === 'map'} className={locMode === 'map' ? 'on' : ''} onClick={() => { setLocMode('map'); touch(); }}>Con mapa</button>
+                          <button type="button" role="radio" aria-checked={locMode === 'manual'} className={locMode === 'manual' ? 'on' : ''} onClick={() => { setLocMode('manual'); touch(); }}>Manual</button>
+                        </div>
+                      )}
+                      {f.type === 'location' && locMode === 'manual' && (
+                        <p className="ef-hint">El cliente no ve botones de ubicación: llena directo la provincia, la ciudad y la dirección.</p>
                       )}
                       {(f.type === 'radio' || f.type === 'multiselect' || (f.type === 'select' && f.options.length <= 12)) && (
                         <textarea className="ef-input ef-opts" rows={Math.max(2, f.options.length)} aria-label="Opciones"
@@ -800,7 +859,7 @@ export default function EditorFacil() {
           </button>
         )}
         <div className="ef-preview">
-          <Preview fields={fields} tokens={pvTokens} offers={pvOffers} unitPriceCents={pvProduct?.priceCents ?? 0}
+          <Preview gpsEnabled={locMode === 'map'} fields={fields} tokens={pvTokens} offers={pvOffers} unitPriceCents={pvProduct?.priceCents ?? 0}
             shipping={{ ...data.shipping, defaultShippingCents: ship.mode === 'paid' ? cents(ship.cost) : 0, freeShippingOverCents: ship.mode === 'paid' && cents(ship.freeOver) > 0 ? cents(ship.freeOver) : null }}
             showTrigger focus={null}
             hint={pvProduct ? `Precios de «${pvProduct.title}».` : 'Así lo ve tu cliente.'} />
@@ -852,6 +911,9 @@ const CSS = `
 .ef-submitrow{border-style:dashed;background:transparent;box-shadow:none}
 .ef-submitpv{display:flex;align-items:center;justify-content:center;height:42px;margin-top:6px;border-radius:11px;font-size:15px;font-weight:700;box-shadow:0 1px 2px rgba(16,24,40,.12);pointer-events:none}
 .ef-submithint{display:block;margin-top:7px;font-size:13px;color:var(--muted,#667085);line-height:1.35}
+.ef-offerspv{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px;pointer-events:none}
+.ef-offerspv i{display:flex;align-items:center;justify-content:center;height:30px;border:1.5px solid var(--line,#E4E7EC);border-radius:9px;font-style:normal;font-weight:800;font-size:13px;color:#475467;background:#fff}
+.ef-offerspv i.on{border-color:#4f6b94;box-shadow:0 0 0 3px rgba(79,107,148,.15);color:#101828}
 .ef-grip{display:grid;place-items:center;flex:none;width:34px;min-height:44px;align-self:stretch;border:1px solid var(--line);border-radius:10px;background:var(--soft-grad);box-shadow:var(--soft-shadow);color:#667085;cursor:grab;touch-action:none;padding:0}
 .ef-grip:hover{box-shadow:var(--soft-shadow-hover);color:#344054}
 .ef-grip:active{cursor:grabbing}
@@ -902,6 +964,7 @@ html.cod-dark .ef-detail{--detail:#10141a}
 .ef-seg button.on{background:var(--sel-grad);color:var(--sel-ink);box-shadow:var(--sel-glow)}
 .ef-seg.small{padding:3px;flex:none}
 .ef-seg.small button{padding:8px 11px;font-size:14px}
+.ef-locmode{margin-top:8px;flex:none}
 .ef-prod,.ef-coupon{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;background:var(--soft-grad);box-shadow:var(--soft-shadow)}
 .ef-coupon{padding:4px 12px}
 .ef-coupon .ef-row:first-child{border-top:0}
