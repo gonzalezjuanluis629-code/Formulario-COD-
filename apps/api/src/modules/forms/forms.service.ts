@@ -87,6 +87,11 @@ export class FormsService {
     const unitPriceCents = Math.round(parseFloat(v.price) * 100);
     const fromPage = await this.pageOffers.forProduct(ctx, productGid, unitPriceCents);
 
+    const storeOffers = offers
+      .map((o) => OfferSchema.parse({ id: o.id, label: o.name, type: 'QUANTITY', ...(o.payload as object) }))
+      // Solo las ofertas de este producto (o de todos).
+      .filter((o) => !o.productIds.length || o.productIds.includes(productGid));
+
     return {
       formId: form.id,
       formVersionId: version.id,
@@ -97,10 +102,7 @@ export class FormsService {
         (ctx.settings as Record<string, unknown>).location ?? {},
       ),
       settings: this.publicSettings({ ...ShopSettingsSchema.parse(ctx.settings ?? {}), ...(ctx.currency ? { currency: ctx.currency } : {}) }),
-      offers: fromPage.length ? fromPage : offers
-        .map((o) => OfferSchema.parse({ id: o.id, label: o.name, type: 'QUANTITY', ...(o.payload as object) }))
-        // Solo las ofertas de este producto (o de todos).
-        .filter((o) => !o.productIds.length || o.productIds.includes(productGid)),
+      offers: fromPage.length ? withStoreLook(fromPage, storeOffers) : storeOffers,
       addons: addonRows.map((o) => AddonSchema.parse({ id: o.id, ...(o.payload as object) })),
       product: {
         variantId: variantGid,
@@ -149,3 +151,23 @@ const VARIANT_QUERY = /* GraphQL */ `
     }
   }
 `;
+
+/**
+ * Con caja de ofertas del tema, los precios salen de la página, pero el aspecto
+ * de cada tarjeta (animación, borde, color, etiqueta, títulos) es el que
+ * la tienda puso en su oferta de la MISMA cantidad en «Ofertas y descuentos».
+ * Solo aspecto: el precio y lo que se cobra siguen saliendo de la página.
+ */
+function withStoreLook(fromPage: WidgetConfig['offers'], store: WidgetConfig['offers']): WidgetConfig['offers'] {
+  return fromPage.map((p) => {
+    const s = store.find((o) => o.minQty === p.minQty);
+    if (!s) return p;
+    return {
+      ...p,
+      style: s.style,
+      badge: p.badge || s.badge,
+      title: p.title || s.title,
+      subtitle: p.subtitle || s.subtitle,
+    };
+  });
+}

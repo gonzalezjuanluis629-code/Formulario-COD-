@@ -113,8 +113,8 @@ export type TriggerButton = z.infer<typeof TriggerButtonSchema>;
 /* ─────────────── Botón que ENVÍA el formulario ("Finalizar pedido") ─────────────── */
 export const SubmitButtonSchema = z.object({
   text: z.string().default('Finalizar pedido'),
-  height: z.number().int().min(38).max(72).default(48),
-  fontSize: z.number().min(12).max(24).default(15),
+  height: z.number().int().min(38).max(120).default(48),
+  fontSize: z.number().min(12).max(32).default(15),
   radius: z.number().int().min(0).max(40).default(12),
   bg: z.string().default('#111111'),
   color: z.string().default('#ffffff'),

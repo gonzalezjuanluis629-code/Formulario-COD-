@@ -105,9 +105,9 @@ export function DesignPanel({
           <Color label="Color del texto" value={t.submit.color} onChange={(v) => setSubmit({ color: v })} />
           <ButtonShadow b={t.submit} onChange={setSubmit} />
           <Color label="Color cuando está todo completo" value={t.submit.readyBg} onChange={(v) => setSubmit({ readyBg: v })} />
-          <RangeSlider label="Alto" output suffix={<Px v={t.submit.height} />} min={38} max={72}
+          <RangeSlider label="Alto" output suffix={<Px v={t.submit.height} />} min={38} max={120}
             value={t.submit.height} onChange={(v) => setSubmit({ height: v as number })} />
-          <RangeSlider label="Tamaño del texto" output suffix={<Px v={t.submit.fontSize} />} min={12} max={24}
+          <RangeSlider label="Tamaño del texto" output suffix={<Px v={t.submit.fontSize} />} min={12} max={32}
             value={t.submit.fontSize} onChange={(v) => setSubmit({ fontSize: v as number })} />
           <RangeSlider label="Esquinas" output suffix={<Px v={t.submit.radius} />} min={0} max={40}
             value={t.submit.radius} onChange={(v) => setSubmit({ radius: v as number })} />

@@ -1009,7 +1009,7 @@ function renderForm(root, config, state, handlers) {
   if (!below.childElementCount) below.remove();
   if (!top.childElementCount) top.remove();
   if (config.addons.length) {
-    void import("./addons-CYzIOpdI.js").then(({ renderAddons }) => {
+    void import("./addons-CIOg67JS.js").then(({ renderAddons }) => {
       renderAddons(root.querySelector(".cod-addons-slot"), config, state, () => update(root, state));
     });
   }
@@ -1085,8 +1085,15 @@ function paintPrice(root, state) {
     return;
   }
   const cents = mode === "total" ? q.totalCents : q.subtotalCents - q.discountCents + q.addonsCents;
-  el.textContent = `· ${money(cents, q.currency)}`;
+  const dot = document.createElement("span");
+  dot.className = "cod-submit-dot";
+  dot.textContent = "· ";
+  el.replaceChildren(dot, document.createTextNode(money(cents, q.currency)));
   el.hidden = false;
+  requestAnimationFrame(() => {
+    const label = root.querySelector(".cod-submit-label");
+    dot.hidden = !!label && el.offsetTop > label.offsetTop + label.offsetHeight / 2;
+  });
 }
 function renderDiscount(f, config, state, onChange, wrap) {
   const id = `cod-${f.key}`;
@@ -1353,7 +1360,7 @@ function repaintOffers(root, state) {
   }
   const addonsSlot = root.querySelector(".cod-addons-slot");
   if (addonsSlot && config.addons.length) {
-    void import("./addons-CYzIOpdI.js").then(({ renderAddons }) => {
+    void import("./addons-CIOg67JS.js").then(({ renderAddons }) => {
       addonsSlot.innerHTML = "";
       renderAddons(addonsSlot, config, state, () => update(root, state));
     });
@@ -1589,7 +1596,7 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,
 .cod-form-error{font-size:12.5px;color:var(--cod-danger);margin-top:10px}
 .cod-form-error:empty{display:none}
 .cod-submit{width:100%;margin-top:14px;height:var(--cod-btn-height);display:flex;align-items:center;
-  justify-content:center;gap:8px;background:var(--cod-btn-bg);color:var(--cod-btn-color);border:0;
+  justify-content:center;flex-wrap:wrap;align-content:center;column-gap:8px;row-gap:2px;padding:0 14px;line-height:1.15;text-align:center;background:var(--cod-btn-bg);color:var(--cod-btn-color);border:0;
   border-radius:var(--cod-btn-radius);font:inherit;font-size:var(--cod-btn-size);font-weight:700;cursor:pointer;
   box-shadow:var(--cod-btn-shadow,none);
   transition:background .18s var(--cod-ease),transform .12s var(--cod-ease)}
@@ -1598,9 +1605,8 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,
 .cod-submit:disabled{opacity:.75;cursor:default}
 .cod-submit-icon{font-size:1.1em;line-height:1}
 ${buttonAnimationCss("cod-submit", "var(--cod-btn-solid)")}
-${cardAnimationCss("cod-card", '.cod-bump-on,.cod-upsell-on,.cod-offer[aria-checked="true"]')}
-.cod-offer[aria-checked="true"].cod-card-anim-march{border-color:var(--cod-offer-accent)!important}
-.cod-offer[aria-checked="true"] .cod-card-march{display:none}
+${cardAnimationCss("cod-card", ".cod-bump-on,.cod-upsell-on")}
+.cod-offer[aria-checked="true"] .cod-card-march rect{stroke:var(--cod-offer-accent)}
 .cod-spinner{display:none;width:15px;height:15px;border:2px solid rgba(255,255,255,.35);
   border-top-color:#fff;border-radius:50%;animation:cod-spin .65s linear infinite}
 .cod-loading .cod-spinner{display:block}
@@ -1837,7 +1843,7 @@ async function mount(opts) {
   root.className = "cod-root";
   shadow.appendChild(root);
   root.innerHTML = `<div class="cod-skeleton"><span></span><span></span><span></span></div>`;
-  if (host.dataset.mode !== "embedded") void import("./trigger-w5Jn0qOI.js").catch(() => void 0);
+  if (host.dataset.mode !== "embedded") void import("./trigger-Dpg3IX3n.js").catch(() => void 0);
   let config;
   try {
     config = await api.config(opts.productId, opts.variantId);
@@ -1905,7 +1911,7 @@ ${config.tokens.customCss}`;
   };
   const mode = isCart ? "popup" : host.dataset.mode === "popup" || host.dataset.mode === "embedded" ? host.dataset.mode : config.displayMode === "POPUP" ? "popup" : "embedded";
   if (mode === "popup") {
-    const { renderTrigger } = await import("./trigger-w5Jn0qOI.js");
+    const { renderTrigger } = await import("./trigger-Dpg3IX3n.js");
     root.innerHTML = "";
     root.classList.add("cod-root-trigger");
     const floating = host.dataset.floating === "true";
@@ -1949,7 +1955,7 @@ function preloadParts(config) {
   if (preloaded) return;
   preloaded = true;
   const go = () => {
-    if (config.addons.length) void import("./addons-CYzIOpdI.js").catch(() => void 0);
+    if (config.addons.length) void import("./addons-CIOg67JS.js").catch(() => void 0);
     if (config.fields.some((f) => f.type === "location")) {
       void import("./map-BOUckXBW.js").catch(() => void 0);
       try {
@@ -2271,7 +2277,7 @@ ${config.tokens.customCss}`;
     layer.className = "cod-root cod-exit-layer";
     layer.hidden = true;
     body.insertBefore(layer, formRoot);
-    void import("./exit-Top4cMkv.js").then(({ createExitFlow }) => {
+    void import("./exit-WVbMVDcn.js").then(({ createExitFlow }) => {
       if (closed) return;
       exitFlow = createExitFlow({
         cfg: exitCfg,

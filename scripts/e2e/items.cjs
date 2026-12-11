@@ -84,7 +84,7 @@ async function seedScenario({ offers = [], addons = [] }) {
     const row = await prisma.offer.create({
       data: {
         shopId: SEED.shopId, name: o.title ?? `${o.minQty} unidades`, type: 'QUANTITY', priority: prio--,
-        payload: { minQty: o.minQty, bundlePriceCents: o.bundlePriceCents ?? null, preselected: !!o.preselected, provinces: o.provinces ?? ALL, title: o.title ?? '', badge: o.badge ?? '', subtitle: o.subtitle ?? '' },
+        payload: { minQty: o.minQty, bundlePriceCents: o.bundlePriceCents ?? null, preselected: !!o.preselected, provinces: o.provinces ?? ALL, title: o.title ?? '', badge: o.badge ?? '', subtitle: o.subtitle ?? '', ...(o.style ? { style: o.style } : {}) },
       },
     });
     ids[o.key] = row.id;
@@ -484,10 +484,10 @@ async function main() {
 
   // La tienda movió las ofertas por cantidad DEBAJO del nombre: salen ahí y el pedido igual.
   await prisma.theme.updateMany({ where: { shopId: SEED.shopId }, data: { tokens: { submit: { priceDisplay: 'total' }, offerCard: { layout: 'row', afterField: 'fullName' } } } });
-  await scenario(browser, 'S11', 'ofertas movidas debajo del nombre', {
+  await scenario(browser, 'S11', 'ofertas movidas debajo del nombre (y la de 2 con animación)', {
     seed: { offers: [
       { key: 'o1', minQty: 1, title: '1 unidad' },
-      { key: 'o2', minQty: 2, bundlePriceCents: 260000, title: '2 unidades' },
+      { key: 'o2', minQty: 2, bundlePriceCents: 260000, title: '2 unidades', style: { animation: 'pulse', animationSpeed: 'normal' } },
       { key: 'o3', minQty: 3, bundlePriceCents: 360000, title: '3 unidades' },
     ] },
     steps: async ({ page, rec, phone }) => {
@@ -501,17 +501,81 @@ async function main() {
       });
       if (shot) await page.screenshot({ path: path.join(shot, 'ofertas-movidas.png') });
       await clickCard(page, 2);
+      await sleep(300);
+      // La animación que la tienda le puso a «2 unidades» se ve, también ya marcada.
+      rec.notes.animacion = await page.evaluate(() => {
+        const c = document.querySelector('[data-cod-modal]')?.shadowRoot?.querySelector('.cod-offer[data-qty="2"]');
+        return c ? getComputedStyle(c).animationName : 'sin tarjeta';
+      });
       await fillContact(page, phone);
       await chooseProvince(page, SD);
       await fillAddressAndSubmit(page, rec);
     },
     ui: (rec) => {
+      check(/pulse/.test(rec.notes.animacion || ''), 'S11: la animación de «2 unidades» se ve (marcada)', `animación: ${rec.notes.animacion}`);
       const o = rec.notes.orden || {};
       check(o.nombre >= 0 && o.nombre < o.ofertas && o.ofertas < o.whatsapp, 'S11: las ofertas salen debajo del nombre y encima del WhatsApp', JSON.stringify(o));
       check(o.botones === 0, 'S11: ubicación manual: sin botones de «Escribirla» ni del mapa', `botones visibles: ${o.botones}`);
     },
     expect: { [FIX.VARIANT_GID]: 2 },
   });
+
+  // Extra con CONDICIÓN de provincia (como «Envío Plus Express» solo en Santo Domingo y
+  // Distrito Nacional): si la condición se cumple, el extra TIENE que salir, y al marcarlo
+  // va en el pedido. Se prueba eligiendo la provincia rápido (antes de que carguen los
+  // extras), cambiando de provincia y volviendo, y con Distrito Nacional.
+  const DN = 'DO-01';
+  const express = { key: 'X', kind: 'ORDER_BUMP', variantId: B2_VARIANT, title: 'Envío express', priceCents: 35000, provinces: { mode: 'only', codes: [DN, SD] } };
+  const expressVisible = (page) => page.evaluate(() => {
+    const r = document.querySelector('[data-cod-modal]')?.shadowRoot;
+    const el = [...(r?.querySelectorAll('[data-addon-id]') ?? [])].find((e) => /Envío express/.test(e.textContent));
+    return !!el && el.getBoundingClientRect().height > 0;
+  });
+  // Botón «Finalizar pedido» grande (alto 110 y letra 30): se ve de ese alto y el texto cabe.
+  await prisma.theme.updateMany({ where: { shopId: SEED.shopId }, data: { tokens: { submit: { priceDisplay: 'total', height: 110, fontSize: 30 } } } });
+  for (const [id, first, final, fast] of [['S12', STI, SD, false], ['S13', DN, DN, true], ['S14', SD, SD, true]]) {
+    await scenario(browser, id, `extra solo en SD/DN: ${first === final ? '' : 'Santiago → '}${final === SD ? 'Santo Domingo' : 'Distrito Nacional'}${fast ? ' (elegida al instante)' : ''}`, {
+      seed: { addons: [express] },
+      steps: async ({ page, rec, phone }) => {
+        const trigger = page.locator('[data-cod-auto] .cod-trigger');
+        await trigger.waitFor({ state: 'visible', timeout: 20000 });
+        await trigger.click({ force: true });
+        await page.locator('[data-cod-modal] .cod-form').waitFor({ state: 'visible', timeout: 15000 });
+        if (!fast) await sleep(400);
+        await cod(page, '#cod-province').selectOption(first);
+        await sleep(900);
+        rec.notes.primera = await expressVisible(page);
+        if (first !== final) { await chooseProvince(page, final); await sleep(300); }
+        rec.notes.final = await expressVisible(page);
+        rec.notes.boton = await page.evaluate(() => {
+          const b = document.querySelector('[data-cod-modal]')?.shadowRoot?.querySelector('.cod-submit');
+          if (!b) return null;
+          const r = b.getBoundingClientRect();
+          const kids = [...b.children].filter((k) => k.getBoundingClientRect().width > 0);
+          const inside = kids.every((k) => { const q = k.getBoundingClientRect(); return q.left >= r.left - 1 && q.right <= r.right + 1 && q.top >= r.top - 1 && q.bottom <= r.bottom + 1; });
+          return { alto: Math.round(r.height), letra: getComputedStyle(b).fontSize, cabe: inside };
+        });
+        if (shot && id === 'S12') await page.screenshot({ path: path.join(shot, 'boton-grande.png') });
+        if (rec.notes.final) await cod(page, '[data-addon-id]:has-text("Envío express") .cod-bump-box').click();
+        // Una persona tarda más de 2-3 s en llenar: el antibot rechaza lo más rápido.
+        await sleep(2500);
+        await fillContact(page, phone);
+        try { await fillAddressAndSubmit(page, rec); } catch (e) {
+          rec.notes.errores = await page.evaluate(() => [...(document.querySelector('[data-cod-modal]')?.shadowRoot?.querySelectorAll('.cod-err, .cod-alert, .cod-banner-err') ?? [])].map((x) => x.textContent.trim()).filter(Boolean));
+          rec.notes.api = rec.api.filter((a) => a.path === '/submit' || (a.status && a.status >= 400)).map((a) => `${a.path} ${a.status} ${JSON.stringify(a.response).slice(0, 300)}`);
+          if (shot) await page.screenshot({ path: path.join(shot, `${id}-fallo.png`), fullPage: false });
+          throw e;
+        }
+      },
+      ui: (rec) => {
+        if (first === STI) check(rec.notes.primera === false, `${id}: en Santiago el extra no sale`, `se ve: ${rec.notes.primera}`);
+        check(rec.notes.final === true, `${id}: en ${final === SD ? 'Santo Domingo' : 'Distrito Nacional'} el extra SÍ sale`, `se ve: ${rec.notes.final}`);
+        const bt = rec.notes.boton || {};
+        check(bt.alto === 110 && bt.letra === '30px' && bt.cabe, `${id}: botón grande (110 px, letra 30) y el texto cabe`, JSON.stringify(bt));
+      },
+      expect: { [FIX.VARIANT_GID]: 1, [B2_VARIANT]: 1 },
+    });
+  }
 
   await browser.close();
   await prisma.$disconnect();

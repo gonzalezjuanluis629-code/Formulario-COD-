@@ -158,8 +158,16 @@ function paintPrice(root: HTMLElement, state: FormState): void {
   if (!el) return;
   if (!q || !mode || mode === 'none') { el.hidden = true; return; }
   const cents = mode === 'total' ? q.totalCents : q.subtotalCents - q.discountCents + q.addonsCents;
-  el.textContent = `· ${money(cents, q.currency)}`;
+  const dot = document.createElement('span');
+  dot.className = 'cod-submit-dot';
+  dot.textContent = '· ';
+  el.replaceChildren(dot, document.createTextNode(money(cents, q.currency)));
   el.hidden = false;
+  // Botón con letra grande: si el precio baja a la segunda línea, sin el «·» delante.
+  requestAnimationFrame(() => {
+    const label = root.querySelector<HTMLElement>('.cod-submit-label');
+    dot.hidden = !!label && el.offsetTop > label.offsetTop + label.offsetHeight / 2;
+  });
 }
 
 /** Bloque «Código de descuento»: campo + «Aplicar», validado por el servidor. */
