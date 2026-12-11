@@ -105,6 +105,19 @@ export function renderForm(
   }
 
   state.onQuote(() => paintPrice(root, state));
+  // El servidor dejó de cobrar un extra marcado (p. ej. pasó la medianoche y hoy no
+  // es su día): se quita del formulario y se recotiza sin él.
+  let closed = 0;
+  state.onQuote(() => {
+    if (state.closedAddons.size === closed) return;
+    closed = state.closedAddons.size;
+    const slot = root.querySelector<HTMLElement>('.cod-addons-slot');
+    if (!slot || !config.addons.length) return;
+    void import('./addons').then(({ renderAddons }) => {
+      slot.innerHTML = '';
+      renderAddons(slot, config, state, () => update(root, state));
+    });
+  });
   // La cantidad cambió en la página: marca la tarjeta que toca y recotiza.
   state.onQtyChange((q) => {
     root.querySelectorAll<HTMLElement>('.cod-offer').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.qty) === q)));

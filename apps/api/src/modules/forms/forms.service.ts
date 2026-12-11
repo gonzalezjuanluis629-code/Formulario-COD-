@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { ThemeTokensSchema, LocationConfigSchema, ShopSettingsSchema, OfferSchema, AddonSchema } from '@cod/contracts';
+import { ThemeTokensSchema, LocationConfigSchema, ShopSettingsSchema, OfferSchema, AddonSchema, dayAllows, weekdayIn } from '@cod/contracts';
 import type { WidgetConfig } from '@cod/contracts';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { AdminClientService } from '../../infra/shopify/admin-client.service';
@@ -103,7 +103,9 @@ export class FormsService {
       ),
       settings: this.publicSettings({ ...ShopSettingsSchema.parse(ctx.settings ?? {}), ...(ctx.currency ? { currency: ctx.currency } : {}) }),
       offers: fromPage.length ? withStoreLook(fromPage, storeOffers) : storeOffers,
-      addons: addonRows.map((o) => AddonSchema.parse({ id: o.id, ...(o.payload as object) })),
+      // Solo los extras de HOY (día de la tienda, no del celular del cliente).
+      addons: addonRows.map((o) => AddonSchema.parse({ id: o.id, ...(o.payload as object) }))
+        .filter((a) => dayAllows(a.days, weekdayIn(ctx.timezone))),
       product: {
         variantId: variantGid,
         title: v.product.title,

@@ -96,6 +96,7 @@ async function seedScenario({ offers = [], addons = [] }) {
         payload: {
           kind: a.kind, variantId: a.variantId, title: a.title, priceCents: a.priceCents, qty: 1,
           minCartCents: a.minCartCents ?? 0, replacesId: a.replaces ? ids[a.replaces] : null, provinces: a.provinces ?? ALL,
+          ...(a.days ? { days: a.days } : {}),
         },
       },
     });
@@ -576,6 +577,61 @@ async function main() {
       expect: { [FIX.VARIANT_GID]: 1, [B2_VARIANT]: 1 },
     });
   }
+
+  // Extra por DÍAS de la semana (día de la tienda, República Dominicana).
+  // Las pruebas no dependen de qué día se corren: se arman con el día de hoy.
+  const W = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const HOY = W.indexOf(new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'America/Santo_Domingo' }).format(new Date()));
+  const OTRO = (HOY + 1) % 7;
+  const expressDia = (days) => ({ key: 'X', kind: 'ORDER_BUMP', variantId: B2_VARIANT, title: 'Envío express', priceCents: 35000, days });
+  await prisma.theme.updateMany({ where: { shopId: SEED.shopId }, data: { tokens: { submit: { priceDisplay: 'total' } } } });
+  for (const [id, title, days, sale] of [
+    ['S15', 'extra «solo estos días» con hoy marcado: sale', { mode: 'only', days: [HOY, OTRO] }, true],
+    ['S16', 'extra «solo estos días» sin hoy: no sale', { mode: 'only', days: [OTRO] }, false],
+    ['S17', 'extra «todos menos…» hoy: no sale', { mode: 'except', days: [HOY] }, false],
+    ['S18', 'extra «todos menos…» otro día: sale', { mode: 'except', days: [OTRO] }, true],
+  ]) {
+    await scenario(browser, id, title, {
+      seed: { addons: [expressDia(days)] },
+      steps: async ({ page, rec, phone }) => {
+        await openForm(page);
+        await fillContact(page, phone);
+        await chooseProvince(page, SD);
+        rec.notes.seVe = await expressVisible(page);
+        if (rec.notes.seVe) await cod(page, '[data-addon-id]:has-text("Envío express") .cod-bump-box').click();
+        await sleep(800);
+        await fillAddressAndSubmit(page, rec);
+      },
+      ui: (rec) => check(rec.notes.seVe === sale, `${id}: ${sale ? 'el extra SÍ sale hoy' : 'el extra NO sale hoy'}`, `se ve: ${rec.notes.seVe}`),
+      expect: sale ? { [FIX.VARIANT_GID]: 1, [B2_VARIANT]: 1 } : { [FIX.VARIANT_GID]: 1 },
+    });
+  }
+
+  // El extra estaba a la vista y marcado, y su día terminó (se simula quitándole hoy):
+  // en la próxima cotización desaparece del formulario, el total baja y el pedido
+  // sale sin él. Nunca se le muestra al cliente algo que no se va a cobrar.
+  await scenario(browser, 'S19', 'extra marcado cuyo día termina mientras llena el formulario', {
+    seed: { addons: [expressDia({ mode: 'only', days: [HOY] })] },
+    steps: async ({ page, rec, ids, phone }) => {
+      await openForm(page);
+      await fillContact(page, phone);
+      await chooseProvince(page, SD);
+      await cod(page, '[data-addon-id]:has-text("Envío express") .cod-bump-box').click();
+      await sleep(900);
+      rec.notes.antes = await expressVisible(page);
+      const row = await prisma.offer.findUnique({ where: { id: ids.X } });
+      await prisma.offer.update({ where: { id: ids.X }, data: { payload: { ...row.payload, days: { mode: 'only', days: [OTRO] } } } });
+      await chooseProvince(page, 'DO-01'); // otro cambio cualquiera: recotiza
+      await sleep(1500);
+      rec.notes.despues = await expressVisible(page);
+      await fillAddressAndSubmit(page, rec);
+    },
+    ui: (rec) => {
+      check(rec.notes.antes === true, 'S19: al principio el extra se ve y se marca', `se ve: ${rec.notes.antes}`);
+      check(rec.notes.despues === false, 'S19: al terminar su día se quita del formulario', `se ve: ${rec.notes.despues}`);
+    },
+    expect: { [FIX.VARIANT_GID]: 1 },
+  });
 
   await browser.close();
   await prisma.$disconnect();

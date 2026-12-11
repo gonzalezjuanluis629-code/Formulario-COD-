@@ -1,7 +1,7 @@
-import { p as provinceAllows, A as ANIMATION_SPEEDS, m as money, e as marchSvg } from "./index-CkFFeUcZ.js";
+import { p as provinceAllows, A as ANIMATION_SPEEDS, m as money, e as marchSvg } from "./index-Cg8Q95ir.js";
 function renderAddons(host, config, state, onChange) {
   var _a;
-  const addons = config.addons.filter((a) => a.minCartCents <= config.product.unitPriceCents * state.qty && provinceAllows(a.provinces, state.province()));
+  const addons = config.addons.filter((a) => a.minCartCents <= config.product.unitPriceCents * state.qty && provinceAllows(a.provinces, state.province()) && !state.closedAddons.has(a.id));
   const downsells = addons.filter((a) => a.kind === "DOWNSELL");
   const accepted = (id) => state.acceptedAddons.some((x) => x.id === id);
   const wrap = document.createElement("div");

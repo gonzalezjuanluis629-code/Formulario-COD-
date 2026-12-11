@@ -26,7 +26,7 @@ export function renderAddons(
   onChange: () => void,
 ): void {
   const addons = config.addons.filter((a) => a.minCartCents <= config.product.unitPriceCents * state.qty
-    && provinceAllows(a.provinces, state.province()));
+    && provinceAllows(a.provinces, state.province()) && !state.closedAddons.has(a.id));
   const downsells = addons.filter((a) => a.kind === 'DOWNSELL');
   const accepted = (id: string) => state.acceptedAddons.some((x) => x.id === id);
 

@@ -12,6 +12,8 @@ export interface ShopContext {
   settings: Record<string, unknown>;
   currency: string;
   countryCode: string;
+  /** Zona horaria de la tienda (IANA, p. ej. America/Santo_Domingo): días de los extras. */
+  timezone: string;
 }
 
 /**
@@ -46,6 +48,7 @@ export class ShopContextService {
       settings: (shop.settings ?? {}) as Record<string, unknown>,
       currency: shop.currency,
       countryCode: shop.countryCode,
+      timezone: shop.timezone || 'America/Santo_Domingo',
     };
 
     this.cache.set(domain, { ctx, exp: Date.now() + this.TTL_MS });

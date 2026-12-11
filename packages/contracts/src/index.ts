@@ -516,6 +516,50 @@ export const ShopSettingsSchema = z.object({
 export type ShopSettings = z.infer<typeof ShopSettingsSchema>;
 
 /* ─────────────── Ofertas y descuentos ─────────────── */
+/* ─────────────── Días de la semana en que sale un extra ───────────────
+ * Todos los días, solo algunos, o todos menos algunos. 0 = domingo … 6 = sábado.
+ * El día es el de la TIENDA (su zona horaria), nunca el del celular del cliente. */
+export const WeekdayRuleSchema = z.object({
+  mode: z.enum(['all', 'only', 'except']).catch('all').default('all'),
+  days: z.array(z.number().int().min(0).max(6)).max(7).catch([]).default([]),
+}).catch({ mode: 'all', days: [] }).default({ mode: 'all', days: [] });
+export type WeekdayRule = z.infer<typeof WeekdayRuleSchema>;
+
+export const WEEKDAYS = [
+  { day: 1, short: 'Lun', name: 'lunes' }, { day: 2, short: 'Mar', name: 'martes' },
+  { day: 3, short: 'Mié', name: 'miércoles' }, { day: 4, short: 'Jue', name: 'jueves' },
+  { day: 5, short: 'Vie', name: 'viernes' }, { day: 6, short: 'Sáb', name: 'sábado' },
+  { day: 0, short: 'Dom', name: 'domingo' },
+] as const;
+
+/** ¿Sale este día? Sin días marcados cuenta como «todos los días». */
+export function dayAllows(rule: Partial<WeekdayRule> | null | undefined, weekday: number): boolean {
+  const mode = rule?.mode ?? 'all';
+  const days = rule?.days ?? [];
+  if (mode === 'all' || !days.length) return true;
+  return mode === 'only' ? days.includes(weekday) : !days.includes(weekday);
+}
+
+const WEEKDAY_EN: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+
+/** Día de la semana (0 = domingo) en la zona horaria de la tienda. */
+export function weekdayIn(timeZone: string | null | undefined, at: Date = new Date()): number {
+  try {
+    const w = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: timeZone || 'America/Santo_Domingo' }).format(at);
+    if (w in WEEKDAY_EN) return WEEKDAY_EN[w]!;
+  } catch { /* zona horaria desconocida: abajo */ }
+  return new Date(at.getTime() - 4 * 3600_000).getUTCDay(); // República Dominicana (UTC-4)
+}
+
+/**
+ * ¿El extra se puede cobrar ahora? Además del día de hoy, vale el de hace
+ * `graceMin` minutos: quien abrió el formulario el viernes a las 11:50 p. m.
+ * y pide a las 12:05 a. m. del sábado recibe lo que vio y marcó.
+ */
+export function dayAllowsNow(rule: Partial<WeekdayRule> | null | undefined, timeZone: string | null | undefined, now: Date = new Date(), graceMin = 30): boolean {
+  return dayAllows(rule, weekdayIn(timeZone, now)) || dayAllows(rule, weekdayIn(timeZone, new Date(now.getTime() - graceMin * 60_000)));
+}
+
 /* ─────────────── Provincias donde se ofrece ───────────────
  * Una oferta o un extra puede salir en todas las provincias, solo en algunas
  * o en todas menos algunas. La provincia es la que el cliente eligió a mano o
@@ -606,6 +650,8 @@ export const AddonSchema = z.object({
   minCartCents: z.number().int().default(0),
   /** Provincias donde sale este extra. */
   provinces: ProvinceRuleSchema,
+  /** Días de la semana en que sale este extra (día de la tienda). */
+  days: WeekdayRuleSchema,
   /** Aspecto de la tarjeta. El título admite **negritas** y {precio}. */
   style: z.object({
     border: z.enum(['dashed', 'solid', 'none']).default('dashed'),
@@ -702,6 +748,9 @@ export const QuoteResponseSchema = z.object({
     /** Etiqueta extra para Shopify («Express»). */
     tag: z.string().optional(),
   }).nullable().optional(),
+  /** Extras que el servidor sí cobra en esta cotización. Uno que mandó el
+   *  formulario y no está aquí ya no se ofrece (p. ej. hoy no es su día). */
+  addonIds: z.array(z.string()).optional(),
 });
 export type QuoteResponse = z.infer<typeof QuoteResponseSchema>;
 

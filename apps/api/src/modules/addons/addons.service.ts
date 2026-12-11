@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Addon, AcceptedAddon } from '@cod/contracts';
-import { AddonSchema, provinceAllows } from '@cod/contracts';
+import { AddonSchema, dayAllows, dayAllowsNow, provinceAllows, weekdayIn } from '@cod/contracts';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { AdminClientService } from '../../infra/shopify/admin-client.service';
 import type { ShopContext } from '../../infra/shopify/shop-context.service';
@@ -23,7 +23,8 @@ export class AddonsService {
       where: { shopId: ctx.shopId, active: true, type: { in: ['UPSELL', 'ORDER_BUMP', 'DOWNSELL'] } },
       orderBy: { priority: 'desc' },
     });
-    return rows.map((r) => AddonSchema.parse({ id: r.id, ...(r.payload as object) }));
+    return rows.map((r) => AddonSchema.parse({ id: r.id, ...(r.payload as object) }))
+      .filter((a) => dayAllows(a.days, weekdayIn(ctx.timezone)));
   }
 
   /**
@@ -35,7 +36,7 @@ export class AddonsService {
    */
   /**
    * @param opts.province  provincia del cliente: los extras que no se ofrecen
-   *                       ahí no se cobran ni entran al pedido.
+   *                       ahí (ni hoy) no se cobran ni entran al pedido.
    * @param opts.track     contar la aceptación en las métricas (solo al pedir,
    *                       no en cada cotización).
    */
@@ -61,7 +62,10 @@ export class AddonsService {
     });
 
     const addons = rows.map((r) => AddonSchema.parse({ id: r.id, ...(r.payload as object) }))
-      .filter((a) => provinceAllows(a.provinces, opts.province ?? null));
+      .filter((a) => provinceAllows(a.provinces, opts.province ?? null))
+      // Días de la semana: el de la tienda (con 30 min de margen por si el cliente
+      // abrió el formulario justo antes de medianoche).
+      .filter((a) => dayAllowsNow(a.days, ctx.timezone));
     const out: Awaited<ReturnType<AddonsService['resolve']>> = { lineItems: [], charges: [], totalCents: 0, accepted: [] };
 
     for (const a of addons) {

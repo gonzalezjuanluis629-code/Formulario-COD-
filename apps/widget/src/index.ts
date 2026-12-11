@@ -553,6 +553,8 @@ export class FormState {
   exitGift: string | null = null;
   exitGiftIsDiscount = false;
   acceptedAddons: { id: string; variantId: string | null; qty: number }[] = [];
+  /** Extras que el servidor ya no cobra (p. ej. hoy no es su día): no se muestran más. */
+  closedAddons = new Set<string>();
   readonly idempotencyKey: string;
   /**
    * Variante que se pide. Empieza con la de la página al cargar y sigue al
@@ -686,8 +688,18 @@ export class FormState {
       // Solo vale la respuesta de la ÚLTIMA cotización: en el móvil pueden llegar
       // desordenadas y el botón mostraría un total viejo (p. ej. con un extra ya quitado).
       const seq = ++this.quoteSeq;
-      this.quoter(this.quoteInput())
-        .then((q) => { if (seq !== this.quoteSeq) return; this.quote = q; this.quoteListeners.forEach((fn) => fn(q)); })
+      const input = this.quoteInput();
+      this.quoter(input)
+        .then((q) => {
+          if (seq !== this.quoteSeq) return;
+          // Un extra marcado que el servidor ya no cobra se quita a la vista: el
+          // cliente nunca cree que lleva algo que no va en el pedido.
+          if (Array.isArray(q.addonIds)) {
+            for (const id of input.addonIds ?? []) if (!q.addonIds.includes(id)) this.closedAddons.add(id);
+          }
+          this.quote = q;
+          this.quoteListeners.forEach((fn) => fn(q));
+        })
         .catch(() => { if (seq === this.quoteSeq) this.quoteKey = ''; /* el precio es informativo: nunca bloquea */ });
     }, 120);
   }

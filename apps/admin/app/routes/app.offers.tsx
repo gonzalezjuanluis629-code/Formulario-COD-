@@ -7,7 +7,7 @@ import { SavedToast } from '../components/SavedToast';
 import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronRightIcon, DeleteIcon, PlusIcon } from '@shopify/polaris-icons';
 import { Form, useFetcher, useLoaderData, useSubmit } from 'react-router';
 import type { ActionFunctionArgs, LoaderFunctionArgs } from 'react-router';
-import { AddonSchema, OfferSchema, ShopSettingsSchema, ThemeTokensSchema, type Addon, type Field, type Offer, type ThemeTokens } from '@cod/contracts';
+import { AddonSchema, OfferSchema, ShopSettingsSchema, ThemeTokensSchema, WEEKDAYS, dayAllows, weekdayIn, type Addon, type Field, type Offer, type ThemeTokens } from '@cod/contracts';
 import { DO_PROVINCES } from '@cod/geo';
 import { requireShop } from '../lib/shop.server';
 import { gpsOn } from '../lib/gps.server';
@@ -47,7 +47,11 @@ type AddonDraft = {
   border: 'dashed' | 'solid' | 'none'; borderColor: string; bg: string;
   animation: CardAnimation; animationSpeed: 'slow' | 'normal' | 'fast';
   badgeText: string; badgeColor: string; badgeSide: 'left' | 'right'; badgeTimer: string;
-} & ProvinceDraft;
+} & ProvinceDraft & DayDraft;
+
+/** Días de la semana en que sale un extra (0 = domingo … 6 = sábado). */
+type DayDraft = { dayMode: 'all' | 'only' | 'except'; days: number[] };
+const daysOf = (d: DayDraft) => ({ mode: d.days.length ? d.dayMode : 'all' as const, days: d.dayMode === 'all' ? [] : [...new Set(d.days)].sort() });
 
 const provincesOf = (d: ProvinceDraft) => ({ mode: d.provCodes.length ? d.provMode : 'all' as const, codes: d.provMode === 'all' ? [] : d.provCodes });
 const provinceDraft = (r: { mode: 'all' | 'only' | 'except'; codes: string[] }): ProvinceDraft => ({ provMode: r.mode, provCodes: r.codes });
@@ -89,6 +93,7 @@ function toAddon(d: AddonDraft): Addon {
       badgeText: d.badgeText.trim(), badgeColor: d.badgeColor, badgeSide: d.badgeSide,
       badgeTimer: Math.min(1440, Math.max(0, parseInt(d.badgeTimer, 10) || 0)) },
     provinces: provincesOf(d),
+    days: daysOf(d),
   };
 }
 
@@ -139,11 +144,14 @@ export async function loader({ request }: LoaderFunctionArgs) {
       animation: a.style.animation, animationSpeed: a.style.animationSpeed,
       badgeText: a.style.badgeText, badgeColor: a.style.badgeColor, badgeSide: a.style.badgeSide, badgeTimer: a.style.badgeTimer ? String(a.style.badgeTimer) : '',
       ...provinceDraft(a.provinces),
+      dayMode: a.days.mode, days: a.days.days,
     };
   });
 
   return {
     gpsEnabled: gpsOn(shop),
+    /** Día de la semana de la tienda ahora (0 = domingo), para «hoy sí / no sale». */
+    today: weekdayIn(shop.timezone),
     offers, addons,
     discounts: discounts.map((d) => {
       const c = (d.conditions ?? {}) as { productIds?: unknown; productTitles?: unknown };
@@ -209,6 +217,8 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result | 
       if (d.chargeType === 'product' && !d.variantId) return { ok: false, message: `Elige el producto del extra «${d.title || 'sin título'}».` };
       if (d.chargeType === 'charge' && !(cents(d.price) > 0)) return { ok: false, message: `Pon el precio del cargo «${d.title || 'sin título'}».` };
       if (d.provMode !== 'all' && !d.provCodes.length) return { ok: false, message: `Elige al menos una provincia en el extra «${d.title.replace(/\*\*/g, '') || 'sin título'}» (o déjalo en «Todas»).` };
+      if (d.dayMode !== 'all' && !d.days.length) return { ok: false, message: `Elige al menos un día en el extra «${d.title.replace(/\*\*/g, '') || 'sin título'}» (o déjalo en «Todos los días»).` };
+      if (d.dayMode === 'except' && new Set(d.days).size >= 7) return { ok: false, message: `El extra «${d.title.replace(/\*\*/g, '') || 'sin título'}» no saldría ningún día: quita algún día de «Todos menos…».` };
       const a = toAddon({ ...d, replacesId: idMap.get(d.replacesId) ?? d.replacesId });
       const data = {
         name: a.title.replace(/\*\*/g, '').slice(0, 120), type: a.kind, active: d.active,
@@ -330,7 +340,7 @@ export default function Offers() {
       border: 'dashed', borderColor: chargeType === 'charge' ? '#94b07f' : '#1f2a44', bg: chargeType === 'charge' ? '#f7faf3' : '#eef0fa',
       animation: 'none', animationSpeed: 'normal',
       badgeText: '', badgeColor: '#e11d48', badgeSide: 'right', badgeTimer: '',
-      provMode: 'all', provCodes: [],
+      provMode: 'all', provCodes: [], dayMode: 'all', days: [],
     };
     setAddons((l) => [...l, d]); setOpen(d.id); setDirty(true);
   };
@@ -510,7 +520,7 @@ export default function Offers() {
                       showMove={addons.length > 1}
                       title={a.title.replace(/\*\*/g, '').replace(/\{precio\}/gi, a.price ? `RD$ ${a.price}` : '') || 'Extra'}
                       subtitle={a.chargeType === 'charge' ? 'Cargo extra' : a.productTitle || 'Producto sin elegir'}
-                      badges={[!a.active && 'Pausado', a.kind === 'UPSELL' ? 'Upsell' : a.kind === 'DOWNSELL' ? 'Downsell' : '', provinceBadge(a)].filter(Boolean) as string[]}>
+                      badges={[!a.active && 'Pausado', a.kind === 'UPSELL' ? 'Upsell' : a.kind === 'DOWNSELL' ? 'Downsell' : '', provinceBadge(a), dayBadge(a)].filter(Boolean) as string[]}>
                       <Choice label="¿Qué se suma al pedido?" value={a.chargeType}
                         onChange={(v) => updAddon(a.id, { chargeType: v as AddonDraft['chargeType'] })}
                         options={[['product', 'Un producto'], ['charge', 'Un cargo (sin producto)']]} />
@@ -544,6 +554,7 @@ export default function Offers() {
                           onChange={(v) => updAddon(a.id, { replacesId: v })} />
                       )}
                       <ProvincePicker value={a} what="este extra" onChange={(p) => updAddon(a.id, p)} />
+                      <DayPicker value={a} today={data.today} onChange={(p) => updAddon(a.id, p)} />
                       <Divider />
                       <Choice label="Borde" value={a.border} onChange={(v) => updAddon(a.id, { border: v as AddonDraft['border'] })}
                         options={[['dashed', 'Rayas'], ['solid', 'Línea'], ['none', 'Sin borde']]} />
@@ -683,6 +694,67 @@ const ALL_PROVINCES = { mode: 'all' as const, codes: [] as string[] };
 /** Atajo: Santo Domingo y el Distrito Nacional (la capital y sus alrededores). */
 const GRAN_SD = ['DO-01', 'DO-32'];
 const provName = (c: string) => DO_PROVINCES.find((p) => p.code === c)?.name ?? c;
+
+const dayName = (n: number) => WEEKDAYS.find((w) => w.day === n)?.name ?? '';
+const dayShort = (n: number) => WEEKDAYS.find((w) => w.day === n)?.short ?? '';
+/** Días en orden de la semana (lunes primero). */
+const sortDays = (days: number[]) => WEEKDAYS.map((w) => w.day).filter((n) => days.includes(n));
+const listNames = (names: string[]) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} y ${names.at(-1)}`);
+
+/** Tres días o más seguidos (de lunes a domingo) se dicen como rango: «Lun a Vie». */
+function dayRange(days: number[]): [number, number] | null {
+  const order = WEEKDAYS.map((w) => w.day);
+  const idx = sortDays(days).map((n) => order.indexOf(n));
+  if (idx.length < 3 || idx.some((v, i) => i > 0 && v !== idx[i - 1]! + 1)) return null;
+  return [order[idx[0]!]!, order[idx.at(-1)!]!];
+}
+
+function dayBadge(d: DayDraft): string {
+  if (d.dayMode === 'all' || !d.days.length) return '';
+  const r = dayRange(d.days);
+  const short = r ? `${dayShort(r[0])} a ${dayShort(r[1])}` : sortDays(d.days).map(dayShort).join(', ');
+  return d.dayMode === 'only' ? `Solo ${short}` : `Menos ${short}`;
+}
+
+/** «¿Qué días sale?»: todos, solo algunos o todos menos algunos. El día es el de la tienda. */
+function DayPicker({ value, today, onChange }: { value: DayDraft; today: number; onChange: (p: DayDraft) => void }) {
+  const sel = new Set(value.days);
+  const toggle = (n: number) => onChange({ ...value, days: sel.has(n) ? value.days.filter((x) => x !== n) : [...value.days, n] });
+  const range = dayRange(value.days);
+  const names = range ? `${dayName(range[0])} a ${dayName(range[1])}` : listNames(sortDays(value.days).map(dayName));
+  const rule = { mode: value.dayMode, days: value.days };
+  const onToday = dayAllows(rule, today);
+  const never = value.dayMode === 'except' && sel.size >= 7;
+  const weekdays = [1, 2, 3, 4, 5];
+  const isWeekdays = value.days.length === 5 && weekdays.every((n) => sel.has(n));
+  return (
+    <BlockStack gap="200">
+      <Divider />
+      <Choice label="¿Qué días sale?" value={value.dayMode} onChange={(v) => onChange({ ...value, dayMode: v as DayDraft['dayMode'] })}
+        options={[['all', 'Todos los días'], ['only', 'Solo estos días'], ['except', 'Todos menos…']]} />
+      {value.dayMode !== 'all' && (<>
+        <InlineStack gap="200">
+          <Button size="slim" pressed={isWeekdays} onClick={() => onChange({ ...value, days: isWeekdays ? [] : weekdays })}>De lunes a viernes</Button>
+          {value.days.length > 0 && <Button size="slim" variant="plain" onClick={() => onChange({ ...value, days: [] })}>Quitar todos</Button>}
+        </InlineStack>
+        <div className="cod-prov-grid cod-day-grid">
+          {WEEKDAYS.map((w) => (
+            <button key={w.day} type="button" className="cod-prov" aria-pressed={sel.has(w.day)} aria-label={w.name} onClick={() => toggle(w.day)}>{w.short}</button>
+          ))}
+        </div>
+        <Text as="p" variant="bodySm" tone={!value.days.length || never ? 'critical' : 'subdued'}>
+          {!value.days.length ? 'Elige al menos un día.'
+            : never ? 'Así no saldría ningún día: quita algún día.'
+            : value.dayMode === 'only' ? `Este extra solo sale ${range ? 'de ' : 'los '}${names}.` : `Este extra sale todos los días menos ${range ? 'de ' : 'los '}${names}.`}
+        </Text>
+      </>)}
+      <Text as="p" variant="bodySm" tone="subdued">
+        Cuenta el día de tu tienda (hora de República Dominicana), no el del celular del cliente.
+        {(value.dayMode === 'all' || value.days.length) && !never ? ` Hoy es ${dayName(today)}: ${onToday ? 'hoy sí sale' : 'hoy no sale'}.` : ''}
+      </Text>
+    </BlockStack>
+  );
+}
 
 function provinceBadge(d: ProvinceDraft): string {
   if (d.provMode === 'all' || !d.provCodes.length) return '';
@@ -883,10 +955,12 @@ const CSS = `
 .cod-editor-side{background:var(--p-color-bg-surface);border-radius:12px;box-shadow:0 1px 0 rgba(0,0,0,.07),0 0 0 1px rgba(0,0,0,.06);
   display:flex;flex-direction:column;height:calc(100vh - 130px);min-height:520px;overflow:hidden}
 .cod-prov-grid{display:flex;flex-wrap:wrap;gap:6px}
+.cod-day-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.cod-day-grid .cod-prov{text-align:center;padding:7px 0;font-weight:600}
 .cod-prov{all:unset;box-sizing:border-box;cursor:pointer;padding:5px 10px;border-radius:999px;font-size:12.5px;line-height:1.3;
   border:1px solid var(--p-color-border);background:var(--p-color-bg-surface);color:var(--p-color-text)}
 .cod-prov:hover{background:var(--p-color-bg-surface-hover)}
-.cod-prov[aria-pressed=true]{background:var(--p-color-bg-fill-brand);color:var(--p-color-text-brand-on-bg-fill);border-color:transparent}
+.cod-prov[aria-pressed=true]{background:#1f6feb;color:#fff;border-color:transparent}
 .cod-prov:focus-visible{outline:2px solid var(--p-color-border-focus);outline-offset:1px}
 .cod-editor-tabs{border-bottom:1px solid var(--p-color-border-secondary);flex-shrink:0}
 .cod-editor-body{padding:14px;overflow:auto;flex:1}

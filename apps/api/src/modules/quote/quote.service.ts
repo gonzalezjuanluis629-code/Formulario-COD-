@@ -109,7 +109,7 @@ export class QuoteService {
     // Total de los addons aceptados, con precio verificado en Shopify.
     // Tarifa de la provincia declarada. Si no hay una configurada, cae a la default.
     const province = dto.province ?? null;
-    const { totalCents: addonsCents } = await this.addons.resolve(ctx, dto.addonIds ?? [], { province, track: false });
+    const { totalCents: addonsCents, accepted: acceptedAddons } = await this.addons.resolve(ctx, dto.addonIds ?? [], { province, track: false });
     const provinceShippingCents =
       province && settings.shippingByProvince[province] != null
         ? settings.shippingByProvince[province]
@@ -130,6 +130,8 @@ export class QuoteService {
       addonsCents,
     });
     if (gift) quote.exitGift = { id: gift.id, name: gift.name, type: gift.type, ...(gift.tag ? { tag: gift.tag } : {}) };
+    // Los extras que sí se cobran: el formulario quita los que ya no se ofrecen.
+    quote.addonIds = acceptedAddons.map((a) => a.id);
     return { quote, lines, cartVerified };
   }
 

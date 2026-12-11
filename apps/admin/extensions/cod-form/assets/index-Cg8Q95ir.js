@@ -1009,7 +1009,7 @@ function renderForm(root, config, state, handlers) {
   if (!below.childElementCount) below.remove();
   if (!top.childElementCount) top.remove();
   if (config.addons.length) {
-    void import("./addons-CIOg67JS.js").then(({ renderAddons }) => {
+    void import("./addons-mBxFQUej.js").then(({ renderAddons }) => {
       renderAddons(root.querySelector(".cod-addons-slot"), config, state, () => update(root, state));
     });
   }
@@ -1032,6 +1032,17 @@ function renderForm(root, config, state, handlers) {
     void import("./help-D3iFXhKm.js").then(({ setupHelp }) => setupHelp(root, config, state)).catch(() => void 0);
   }
   state.onQuote(() => paintPrice(root, state));
+  let closed = 0;
+  state.onQuote(() => {
+    if (state.closedAddons.size === closed) return;
+    closed = state.closedAddons.size;
+    const slot = root.querySelector(".cod-addons-slot");
+    if (!slot || !config.addons.length) return;
+    void import("./addons-mBxFQUej.js").then(({ renderAddons }) => {
+      slot.innerHTML = "";
+      renderAddons(slot, config, state, () => update(root, state));
+    });
+  });
   state.onQtyChange((q) => {
     root.querySelectorAll(".cod-offer").forEach((b) => b.setAttribute("aria-checked", String(Number(b.dataset.qty) === q)));
     update(root, state);
@@ -1360,7 +1371,7 @@ function repaintOffers(root, state) {
   }
   const addonsSlot = root.querySelector(".cod-addons-slot");
   if (addonsSlot && config.addons.length) {
-    void import("./addons-CIOg67JS.js").then(({ renderAddons }) => {
+    void import("./addons-mBxFQUej.js").then(({ renderAddons }) => {
       addonsSlot.innerHTML = "";
       renderAddons(addonsSlot, config, state, () => update(root, state));
     });
@@ -1843,7 +1854,7 @@ async function mount(opts) {
   root.className = "cod-root";
   shadow.appendChild(root);
   root.innerHTML = `<div class="cod-skeleton"><span></span><span></span><span></span></div>`;
-  if (host.dataset.mode !== "embedded") void import("./trigger-Dpg3IX3n.js").catch(() => void 0);
+  if (host.dataset.mode !== "embedded") void import("./trigger-e9EYZm5t.js").catch(() => void 0);
   let config;
   try {
     config = await api.config(opts.productId, opts.variantId);
@@ -1911,7 +1922,7 @@ ${config.tokens.customCss}`;
   };
   const mode = isCart ? "popup" : host.dataset.mode === "popup" || host.dataset.mode === "embedded" ? host.dataset.mode : config.displayMode === "POPUP" ? "popup" : "embedded";
   if (mode === "popup") {
-    const { renderTrigger } = await import("./trigger-Dpg3IX3n.js");
+    const { renderTrigger } = await import("./trigger-e9EYZm5t.js");
     root.innerHTML = "";
     root.classList.add("cod-root-trigger");
     const floating = host.dataset.floating === "true";
@@ -1955,7 +1966,7 @@ function preloadParts(config) {
   if (preloaded) return;
   preloaded = true;
   const go = () => {
-    if (config.addons.length) void import("./addons-CIOg67JS.js").catch(() => void 0);
+    if (config.addons.length) void import("./addons-mBxFQUej.js").catch(() => void 0);
     if (config.fields.some((f) => f.type === "location")) {
       void import("./map-BOUckXBW.js").catch(() => void 0);
       try {
@@ -2277,7 +2288,7 @@ ${config.tokens.customCss}`;
     layer.className = "cod-root cod-exit-layer";
     layer.hidden = true;
     body.insertBefore(layer, formRoot);
-    void import("./exit-WVbMVDcn.js").then(({ createExitFlow }) => {
+    void import("./exit-ChSPQpR-.js").then(({ createExitFlow }) => {
       if (closed) return;
       exitFlow = createExitFlow({
         cfg: exitCfg,
@@ -2311,6 +2322,8 @@ class FormState {
     __publicField(this, "exitGift", null);
     __publicField(this, "exitGiftIsDiscount", false);
     __publicField(this, "acceptedAddons", []);
+    /** Extras que el servidor ya no cobra (p. ej. hoy no es su día): no se muestran más. */
+    __publicField(this, "closedAddons", /* @__PURE__ */ new Set());
     __publicField(this, "idempotencyKey");
     /**
      * Variante que se pide. Empieza con la de la página al cargar y sigue al
@@ -2453,8 +2466,13 @@ class FormState {
     window.clearTimeout(this.quoteTimer);
     this.quoteTimer = window.setTimeout(() => {
       const seq = ++this.quoteSeq;
-      this.quoter(this.quoteInput()).then((q) => {
+      const input = this.quoteInput();
+      this.quoter(input).then((q) => {
+        var _a2;
         if (seq !== this.quoteSeq) return;
+        if (Array.isArray(q.addonIds)) {
+          for (const id of (_a2 = input.addonIds) != null ? _a2 : []) if (!q.addonIds.includes(id)) this.closedAddons.add(id);
+        }
         this.quote = q;
         this.quoteListeners.forEach((fn) => fn(q));
       }).catch(() => {
