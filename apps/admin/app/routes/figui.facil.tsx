@@ -338,6 +338,13 @@ const ADD: { label: string; icon: Ico; make: (order: number) => Field }[] = [
 
 
 const OFFER_COLORS = ['#4f6b94', '#111111', '#16a34a', '#2563eb', '#dc2626', '#ea580c', '#7c3aed', '#db2777'];
+/** Colores del descuento («-10 %» y «Ahorras 10 %»): fondo y texto que se leen bien juntos. */
+const SAVE_COLORS: { bg: string; color: string }[] = [
+  { bg: '#e3ecd9', color: '#3f6b2a' }, { bg: '#16a34a', color: '#ffffff' },
+  { bg: '#fde2e2', color: '#b42318' }, { bg: '#dc2626', color: '#ffffff' },
+  { bg: '#fff1db', color: '#b54708' }, { bg: '#e0ecff', color: '#1d4ed8' },
+  { bg: '#111111', color: '#ffffff' }, { bg: '#fde68a', color: '#111111' },
+];
 const COLORS = ['#111111', '#16a34a', '#2563eb', '#dc2626', '#ea580c', '#7c3aed', '#db2777', '#0f766e'];
 
 export default function EditorFacil() {
@@ -359,6 +366,9 @@ export default function EditorFacil() {
   const setShowPrice = (v: boolean) => upTok((t) => ({ ...t, submit: { ...t.submit, priceDisplay: v ? 'total' : 'none' } }));
   const offerColor = tok.offerCard.accent;
   const setOfferColor = (c: string) => upTok((t) => ({ ...t, offerCard: { ...t.offerCard, accent: c } }));
+  const saveBg = tok.offerCard.saveBg;
+  const saveColor = tok.offerCard.saveColor;
+  const setSave = (p: { bg?: string; color?: string }) => upTok((t) => ({ ...t, offerCard: { ...t.offerCard, ...(p.bg ? { saveBg: p.bg } : {}), ...(p.color ? { saveColor: p.color } : {}) } }));
   const offerGlow = tok.offerCard.glow !== false;
   const setOfferGlow = (v: boolean) => upTok((t) => ({ ...t, offerCard: { ...t.offerCard, glow: v } }));
   const offerLayout = tok.offerCard.layout ?? 'list';
@@ -757,6 +767,21 @@ export default function EditorFacil() {
                 <input type="color" aria-label="Otro color" value={/^#[0-9a-f]{6}$/i.test(offerColor) ? offerColor : '#4f6b94'} onChange={(e) => { setOfferColor(e.target.value); touch(); }} /><Ic s={ColorIcon} />
               </label>
             </div>
+            <span className="ef-label">Color del descuento («-10 %» y «Ahorras 10 %»)</span>
+            <div className="ef-saves" role="radiogroup" aria-label="Color del descuento">
+              {SAVE_COLORS.map((c) => {
+                const on = saveBg.toLowerCase() === c.bg && saveColor.toLowerCase() === c.color;
+                return (
+                  <button type="button" key={c.bg + c.color} role="radio" aria-checked={on} className={on ? 'on' : ''}
+                    style={{ background: c.bg, color: c.color }} onClick={() => { setSave(c); touch(); }}>-10%</button>
+                );
+              })}
+            </div>
+            <div className="ef-savecustom">
+              <label>Fondo<input type="color" value={/^#[0-9a-f]{6}$/i.test(saveBg) ? saveBg : '#e3ecd9'} onChange={(e) => { setSave({ bg: e.target.value }); touch(); }} /></label>
+              <label>Texto<input type="color" value={/^#[0-9a-f]{6}$/i.test(saveColor) ? saveColor : '#3f6b2a'} onChange={(e) => { setSave({ color: e.target.value }); touch(); }} /></label>
+              <span className="ef-savepv" style={{ background: saveBg, color: saveColor }}>-10%</span>
+            </div>
             <label className={`ef-pill big${offerGlow ? ' on' : ''}`}>
               <input type="checkbox" checked={offerGlow} onChange={(e) => { setOfferGlow(e.target.checked); touch(); }} />
               {offerGlow && <Ic s={CheckIcon} size={16} />}Brillo suave alrededor de la oferta elegida
@@ -957,6 +982,14 @@ html.cod-dark .ef-detail{--detail:#10141a}
 .ef-colors button.on{box-shadow:0 0 0 3px #0B0D10,0 6px 14px -4px rgba(0,0,0,.4)}
 .ef-custom{display:grid;place-items:center;background:var(--soft-grad);color:#475467;position:relative;overflow:hidden}
 .ef-custom input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.ef-saves{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.ef-saves button{min-width:58px;height:34px;padding:0 10px;border-radius:99px;border:0;font:inherit;font-size:13px;font-weight:800;cursor:pointer;
+  box-shadow:0 0 0 1px rgba(16,24,40,.12)}
+.ef-saves button.on{box-shadow:0 0 0 3px #0B0D10}
+.ef-savecustom{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:13px;font-weight:600;color:#475467}
+.ef-savecustom label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.ef-savecustom input{width:34px;height:28px;padding:0;border:1px solid #D0D5DD;border-radius:8px;background:none;cursor:pointer}
+.ef-savepv{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:800}
 .ef-seg{display:flex;gap:6px;padding:5px;border-radius:14px;background:#F2F4F7;box-shadow:inset 0 1px 2px rgba(16,24,40,.08);flex-wrap:wrap}
 .ef-seg.col{flex-direction:column}
 .ef-seg button{display:flex;align-items:center;justify-content:center;gap:8px;flex:1;min-width:0;padding:11px 12px;border:0;border-radius:10px;background:transparent;font:inherit;font-size:15px;font-weight:700;color:#475467;cursor:pointer;text-align:center}
@@ -1014,6 +1047,9 @@ html.cod-dark .ef-add-ic{background:#1c2b40;color:#5AA0F2}
 html.cod-dark .ef-add button:hover,html.cod-dark .ef-btn-ghost:hover{border-color:#3d5a80}
 html.cod-dark .ef-colors button,html.cod-dark .ef-custom{border-color:#1a1e25;box-shadow:0 0 0 1px #3a3f48,0 4px 10px -4px rgba(0,0,0,.6)}
 html.cod-dark .ef-colors button.on{box-shadow:0 0 0 3px #FFFFFF,0 6px 14px -4px rgba(0,0,0,.6)}
+html.cod-dark .ef-saves button.on{box-shadow:0 0 0 3px #FFFFFF}
+html.cod-dark .ef-savecustom{color:#c3c8d0}
+html.cod-dark .ef-savecustom input{border-color:#3a3f48}
 html.cod-dark .ef-x{color:#7f8692}
 html.cod-dark .ef-x:hover{background:#262a32;color:#c9ced6}
 html.cod-dark .ef-save{color:#4ade80}html.cod-dark .ef-warn{color:#fbbf24}

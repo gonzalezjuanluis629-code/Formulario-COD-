@@ -108,6 +108,9 @@ export async function loader({ request }: LoaderFunctionArgs) {
     db.form.findFirst({ where: { shopId: shop.id, status: { not: 'ARCHIVED' } }, orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }] }),
     db.theme.findFirst({ where: { shopId: shop.id, isDefault: true } }),
   ]);
+  // El diseño que usa el formulario (si tiene uno propio, ese; si no, el de la tienda):
+  // así lo que se ve y se cambia aquí es lo que sale en la tienda.
+  const formTheme = form?.themeId ? await db.theme.findFirst({ where: { id: form.themeId, shopId: shop.id } }) : null;
   const version = form?.currentVersionId ? await db.formVersion.findUnique({ where: { id: form.currentVersionId } }) : null;
 
   // Precio REAL (y nombre actual) de los productos de las ofertas, leído de Shopify.
@@ -159,7 +162,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
       return { id: d.id, code: d.code ?? '', name: d.name, type: d.type, payload: d.payload, usageCount: d.usageCount, usageLimit: d.usageLimit, products: sc.products };
     }),
     fields: ((version?.schema as Field[] | undefined) ?? DEFAULT_FIELDS),
-    tokens: ThemeTokensSchema.parse(theme?.tokens ?? {}),
+    tokens: ThemeTokensSchema.parse((formTheme ?? theme)?.tokens ?? {}),
     currency: shop.currency,
     shipping: (() => {
       const st = ShopSettingsSchema.parse(shop.settings ?? {});
@@ -234,11 +237,20 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result | 
       where: { shopId: shop.id, type: { in: ['UPSELL', 'ORDER_BUMP', 'DOWNSELL'] }, id: { notIn: keepAddons } },
     });
 
-    // Estilo de las tarjetas: va en el diseño de la tienda.
+    // Estilo de las tarjetas: va en el diseño de la tienda Y en el propio de cada
+    // formulario (antes solo iba al de la tienda y un formulario con diseño propio
+    // seguía con los colores viejos).
     const theme = (await db.theme.findFirst({ where: { shopId: shop.id, isDefault: true } }))
       ?? await db.theme.create({ data: { shopId: shop.id, name: 'Tema por defecto', isDefault: true, tokens: {} } });
-    const tokens = ThemeTokensSchema.parse({ ...(theme.tokens as object), offerCard: body.offerCard });
-    await db.theme.update({ where: { id: theme.id }, data: { tokens: tokens as object } });
+    const formThemeIds = (await db.form.findMany({ where: { shopId: shop.id, themeId: { not: null } }, select: { themeId: true } }))
+      .map((f) => f.themeId!).filter(Boolean);
+    const themes = await db.theme.findMany({ where: { shopId: shop.id, id: { in: [...new Set([theme.id, ...formThemeIds])] } } });
+    for (const t of themes) {
+      const prev = ((t.tokens as { offerCard?: { afterField?: string | null } })?.offerCard ?? {});
+      // Dónde van las ofertas (afterField) es de cada formulario: no se pisa.
+      const tokens = ThemeTokensSchema.parse({ ...(t.tokens as object), offerCard: { ...prev, ...body.offerCard, afterField: prev.afterField ?? null } });
+      await db.theme.update({ where: { id: t.id }, data: { tokens: tokens as object } });
+    }
 
     return { ok: true, message: 'Ofertas guardadas. Ya están en tu tienda (puede tardar 1 minuto).' };
   }
@@ -630,10 +642,10 @@ export default function Offers() {
                   <Color label="Cinta: color inicial" value={card.badgeFrom} onChange={(v) => { setCard({ ...card, badgeFrom: v }); setDirty(true); }} />
                   <Color label="Cinta: color final" value={card.badgeTo} onChange={(v) => { setCard({ ...card, badgeTo: v }); setDirty(true); }} />
                   <Color label="Cinta: texto" value={card.badgeColor} onChange={(v) => { setCard({ ...card, badgeColor: v }); setDirty(true); }} />
-                  <Color label="«Ahorras»: fondo" value={card.saveBg} onChange={(v) => { setCard({ ...card, saveBg: v }); setDirty(true); }} />
-                  <Color label="«Ahorras»: texto" value={card.saveColor} onChange={(v) => { setCard({ ...card, saveColor: v }); setDirty(true); }} />
+                  <Color label="Descuento («-10 %» y «Ahorras»): fondo" value={card.saveBg} onChange={(v) => { setCard({ ...card, saveBg: v }); setDirty(true); }} />
+                  <Color label="Descuento («-10 %» y «Ahorras»): texto" value={card.saveColor} onChange={(v) => { setCard({ ...card, saveColor: v }); setDirty(true); }} />
                   <Checkbox label="Mostrar el precio de antes tachado" checked={card.showCompare} onChange={(v) => { setCard({ ...card, showCompare: v }); setDirty(true); }} />
-                  <Checkbox label="Mostrar «Ahorras X %»" checked={card.showSave} onChange={(v) => { setCard({ ...card, showSave: v }); setDirty(true); }} />
+                  <Checkbox label="Mostrar el descuento («-X %» / «Ahorras X %»)" checked={card.showSave} onChange={(v) => { setCard({ ...card, showSave: v }); setDirty(true); }} />
                 </BlockStack>
               )}
 
