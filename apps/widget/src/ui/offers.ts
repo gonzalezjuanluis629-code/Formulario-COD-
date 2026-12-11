@@ -73,11 +73,28 @@ export function renderOffers(host: HTMLElement, config: WidgetConfig, state: For
     const st = o.style;
     const anim = st?.animation && st.animation !== 'none' ? ` cod-card cod-card-anim-${st.animation}` : '';
     const ribbon = !!(o.badge || st?.badgeTimer);
+    const ribbonHtml = ribbon ? `<span class="cod-offer-ribbon${st?.badgeSide === 'left' ? ' cod-offer-ribbon-left' : ''}"${st?.badgeColor ? ` style="background:${cssColor(st.badgeColor)}"` : ''}>${o.badge ? `<span>${esc(o.badge)}</span>` : ''}${st?.badgeTimer ? `<span class="cod-offer-clock">${o.badge ? '' : 'Termina en '}<b data-timer="${st.badgeTimer}" data-key="${esc(o.id)}"></b></span>` : ''}</span>` : '';
+    if (row) {
+      // En fila: sin el círculo de selección (la marca el contorno), y el ahorro
+      // como un «-10 %» pequeño al lado del precio tachado: una línea menos.
+      const was = (style.showCompare && save > 0) || (style.showSave && save > 0)
+        ? `<span class="cod-offer-was">${style.showCompare && save > 0 ? `<s>${money(full, cur)}</s>` : ''}${style.showSave && save > 0 ? `<i>-${save}%</i>` : ''}</span>` : '';
+      return `
+    <button type="button" class="cod-offer${ribbon ? ' cod-offer-has-badge' : ''}${anim}" role="radio"
+      aria-checked="${o.minQty === state.qty}" data-qty="${o.minQty}" data-offer="${esc(o.id)}" style="${cardVars(o)}">
+      ${st?.animation === 'march' ? marchSvg('cod-card') : ''}
+      ${ribbonHtml}
+      <b class="cod-offer-q">${esc(title)}</b>
+      ${unit > 0 ? `<b class="cod-offer-p">${money(price, cur)}</b>` : ''}
+      ${unit > 0 ? was : ''}
+      ${o.freeShipping ? '<span class="cod-offer-ship">Envío gratis</span>' : ''}
+    </button>`;
+    }
     return `
     <button type="button" class="cod-offer${ribbon ? ' cod-offer-has-badge' : ''}${anim}" role="radio"
       aria-checked="${o.minQty === state.qty}" data-qty="${o.minQty}" data-offer="${esc(o.id)}" style="${cardVars(o)}">
       ${st?.animation === 'march' ? marchSvg('cod-card') : ''}
-      ${ribbon ? `<span class="cod-offer-ribbon${st?.badgeSide === 'left' ? ' cod-offer-ribbon-left' : ''}"${st?.badgeColor ? ` style="background:${cssColor(st.badgeColor)}"` : ''}>${o.badge ? `<span>${esc(o.badge)}</span>` : ''}${st?.badgeTimer ? `<span class="cod-offer-clock">${o.badge ? '' : 'Termina en '}<b data-timer="${st.badgeTimer}" data-key="${esc(o.id)}"></b></span>` : ''}</span>` : ''}
+      ${ribbonHtml}
       <span class="cod-offer-dot"></span>
       <span class="cod-offer-text">
         <b>${esc(title)}</b>
