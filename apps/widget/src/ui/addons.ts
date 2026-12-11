@@ -27,22 +27,36 @@ export function renderAddons(
 ): void {
   const addons = config.addons.filter((a) => a.minCartCents <= config.product.unitPriceCents * state.qty
     && provinceAllows(a.provinces, state.province()));
-  if (!addons.length) return;
-
   const downsells = addons.filter((a) => a.kind === 'DOWNSELL');
+  const accepted = (id: string) => state.acceptedAddons.some((x) => x.id === id);
 
   const wrap = document.createElement('div');
   wrap.className = 'cod-addons';
+  const shown = new Set<string>();
 
   // Mismo orden que eligió el comerciante en la lista de extras.
   for (const a of addons) {
-    if (a.kind === 'ORDER_BUMP') wrap.appendChild(renderBump(a, state, onChange));
+    if (a.kind === 'ORDER_BUMP') { wrap.appendChild(renderBump(a, state, onChange)); shown.add(a.id); }
     else if (a.kind === 'UPSELL') {
-      wrap.appendChild(renderUpsell(a, downsells.find((d) => d.replacesId === a.id) ?? null, state, onChange));
+      const downsell = downsells.find((d) => d.replacesId === a.id) ?? null;
+      wrap.appendChild(renderUpsell(a, downsell, state, onChange));
+      shown.add(a.id);
+      // El downsell que ya eligió (se repinta al cambiar la provincia) sigue a la
+      // vista y marcado: antes desaparecía y el pedido salía sin él.
+      if (downsell && accepted(downsell.id)) {
+        wrap.appendChild(renderUpsell(downsell, null, state, onChange));
+        shown.add(downsell.id);
+      }
     }
   }
 
-  host.appendChild(wrap);
+  // Un extra marcado que ya no se ve (otra provincia, o el pedido bajó del
+  // mínimo) sale del pedido: el cliente no puede quitar lo que no ve.
+  const before = state.acceptedAddons.length;
+  state.acceptedAddons = state.acceptedAddons.filter((x) => shown.has(x.id));
+
+  if (shown.size) host.appendChild(wrap);
+  if (state.acceptedAddons.length !== before) onChange(); // recotiza sin ese extra
 }
 
 /** Título con **negritas** y {precio}. Se escapa todo antes de dar formato. */
@@ -168,7 +182,8 @@ function renderUpsell(a: Addon, downsell: Addon | null, state: FormState, onChan
   const btn = el.querySelector<HTMLButtonElement>('.cod-upsell-add')!;
   let added = state.acceptedAddons.some((x) => x.id === a.id);
   if (added) { el.classList.add('cod-upsell-on'); btn.textContent = 'Quitar'; }
-  let downsellShown = false;
+  // Si su downsell ya está elegido, ya se ve (renderAddons lo pone debajo): no se repite.
+  let downsellShown = !!downsell && state.acceptedAddons.some((x) => x.id === downsell.id);
 
   btn.addEventListener('click', () => {
     added = !added;

@@ -1,18 +1,30 @@
-import { p as provinceAllows, A as ANIMATION_SPEEDS, m as money, e as marchSvg } from "./index-DISoSauy.js";
+import { p as provinceAllows, A as ANIMATION_SPEEDS, m as money, e as marchSvg } from "./index-wXF3Zd51.js";
 function renderAddons(host, config, state, onChange) {
   var _a;
   const addons = config.addons.filter((a) => a.minCartCents <= config.product.unitPriceCents * state.qty && provinceAllows(a.provinces, state.province()));
-  if (!addons.length) return;
   const downsells = addons.filter((a) => a.kind === "DOWNSELL");
+  const accepted = (id) => state.acceptedAddons.some((x) => x.id === id);
   const wrap = document.createElement("div");
   wrap.className = "cod-addons";
+  const shown = /* @__PURE__ */ new Set();
   for (const a of addons) {
-    if (a.kind === "ORDER_BUMP") wrap.appendChild(renderBump(a, state, onChange));
-    else if (a.kind === "UPSELL") {
-      wrap.appendChild(renderUpsell(a, (_a = downsells.find((d) => d.replacesId === a.id)) != null ? _a : null, state, onChange));
+    if (a.kind === "ORDER_BUMP") {
+      wrap.appendChild(renderBump(a, state, onChange));
+      shown.add(a.id);
+    } else if (a.kind === "UPSELL") {
+      const downsell = (_a = downsells.find((d) => d.replacesId === a.id)) != null ? _a : null;
+      wrap.appendChild(renderUpsell(a, downsell, state, onChange));
+      shown.add(a.id);
+      if (downsell && accepted(downsell.id)) {
+        wrap.appendChild(renderUpsell(downsell, null, state, onChange));
+        shown.add(downsell.id);
+      }
     }
   }
-  host.appendChild(wrap);
+  const before = state.acceptedAddons.length;
+  state.acceptedAddons = state.acceptedAddons.filter((x) => shown.has(x.id));
+  if (shown.size) host.appendChild(wrap);
+  if (state.acceptedAddons.length !== before) onChange();
 }
 function richTitle(a) {
   return esc(a.title).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\{precio\}/gi, `<b>${money(a.priceCents)}</b>`);
@@ -137,7 +149,7 @@ function renderUpsell(a, downsell, state, onChange) {
     el.classList.add("cod-upsell-on");
     btn.textContent = "Quitar";
   }
-  let downsellShown = false;
+  let downsellShown = !!downsell && state.acceptedAddons.some((x) => x.id === downsell.id);
   btn.addEventListener("click", () => {
     added = !added;
     toggleAddon(state, a, added);

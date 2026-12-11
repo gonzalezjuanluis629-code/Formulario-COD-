@@ -16,6 +16,10 @@ export function renderOffers(host: HTMLElement, config: WidgetConfig, state: For
   if (!list.some((o) => o.minQty > 1)) {
     // La oferta elegida dejó de valer en esta provincia: vuelve a 1 unidad.
     if (state.qty > 1 && !state.qtyFromPage) state.qty = 1;
+    // Al abrir no había tarjetas (p. ej. ofertas solo para algunas provincias):
+    // la «marcada de inicio» ya no se aplica. Si no, al elegir la provincia la
+    // cantidad saltaba sola a la oferta marcada sin que el cliente la tocara.
+    state.preselectDone = true;
     return;
   }
   // La página ya tiene su caja de ofertas (o el comerciante las ocultó): no se
@@ -36,9 +40,11 @@ export function renderOffers(host: HTMLElement, config: WidgetConfig, state: For
   };
   const cards = [base, ...list.filter((o) => o.minQty > 1)];
 
-  // La tarjeta elegida ya no sale (otra provincia): se vuelve a la marcada o a 1 unidad.
+  // La tarjeta elegida ya no sale (otra provincia): vuelve a 1 unidad. Nunca a
+  // la «marcada de inicio»: el cliente ya la había cambiado por otra, y volver a
+  // ella le subía la cantidad sin que la eligiera.
   if (!state.qtyFromPage && !cards.some((o) => o.minQty === state.qty)) {
-    state.qty = cards.find((o) => o.preselected)?.minQty ?? 1;
+    state.qty = 1;
   }
   const pre = cards.find((o) => o.preselected);
   // La cantidad elegida en la página manda sobre la tarjeta marcada de inicio.

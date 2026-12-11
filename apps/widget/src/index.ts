@@ -74,10 +74,15 @@ export async function mount(opts: MountOptions): Promise<void> {
     renderForm(mountRoot, config, state, {
       onSubmit: () => submit(mountRoot, config, state),
     });
+    // Última cantidad vista en la página. Solo se sigue cuando CAMBIA allí: si
+    // no, al volver a abrir el formulario (o con cualquier cambio en la página)
+    // se pisaba la tarjeta que el cliente eligió dentro del formulario (p. ej.
+    // pasaba a «1 unidad» y le volvían a poner 2).
+    let pageQty = fromPage?.qty ?? null;
     const sync = () => {
       followPageVariant(opts.productId, state);
       const q = pageQuantity(state.variantId);
-      if (q) state.setQtyFromPage(q);
+      if (q && q !== pageQty) { pageQty = q; state.setQtyFromPage(q); }
     };
     // La variante elegida en la página antes de abrir el formulario, y mientras
     // está abierto (hay temas que la cambian un momento después, sin avisar).
@@ -755,9 +760,10 @@ async function submit(root: HTMLElement, config: WidgetConfig, state: FormState)
     return;
   }
 
-  // Los extras que se envían son EXACTAMENTE los que el cliente ve marcados.
+  // Los extras que se envían son EXACTAMENTE los que el cliente ve marcados
+  // (también cuando ya no se ve ninguno: un extra escondido no entra al pedido).
   const addonEls = root.querySelectorAll<HTMLElement>('[data-addon-id]');
-  if (addonEls.length) {
+  if (config.addons.length) {
     const on = new Set([...addonEls]
       .filter((el) => el.classList.contains('cod-upsell-on') || !!el.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked)
       .map((el) => el.dataset.addonId!));

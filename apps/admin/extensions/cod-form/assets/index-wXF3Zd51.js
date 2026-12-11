@@ -808,10 +808,11 @@ ${done.split(",").map((s) => `${s.trim()} .${cls}-march rect`).join(",")}{animat
 `;
 }
 function renderOffers(host, config, state, onChange) {
-  var _a2, _b, _c;
+  var _a2;
   const list = [...config.offers].filter((o) => provinceAllows(o.provinces, state.province())).sort((a, b) => a.minQty - b.minQty);
   if (!list.some((o) => o.minQty > 1)) {
     if (state.qty > 1 && !state.qtyFromPage) state.qty = 1;
+    state.preselectDone = true;
     return;
   }
   if (state.pageManagesQty || config.tokens.offerCard.showInForm === false) return;
@@ -837,7 +838,7 @@ function renderOffers(host, config, state, onChange) {
   };
   const cards = [base, ...list.filter((o) => o.minQty > 1)];
   if (!state.qtyFromPage && !cards.some((o) => o.minQty === state.qty)) {
-    state.qty = (_c = (_b = cards.find((o) => o.preselected)) == null ? void 0 : _b.minQty) != null ? _c : 1;
+    state.qty = 1;
   }
   const pre = cards.find((o) => o.preselected);
   if (pre && state.qty === 1 && !state.qtyFromPage && !state.preselectDone) state.qty = pre.minQty;
@@ -881,10 +882,10 @@ function renderOffers(host, config, state, onChange) {
   });
   host.appendChild(wrap);
   wrap.querySelectorAll(".cod-card-anim-march").forEach((el) => requestAnimationFrame(() => {
-    var _a3, _b2;
+    var _a3, _b;
     const r = Math.max(0, (parseFloat(getComputedStyle(el).borderTopLeftRadius) || 12) - 1);
     (_a3 = el.querySelector(".cod-card-march rect")) == null ? void 0 : _a3.setAttribute("rx", String(r));
-    (_b2 = el.querySelector(".cod-card-march rect")) == null ? void 0 : _b2.setAttribute("ry", String(r));
+    (_b = el.querySelector(".cod-card-march rect")) == null ? void 0 : _b.setAttribute("ry", String(r));
   }));
   wrap.querySelectorAll("[data-timer]").forEach((b) => countdown(b, Number(b.dataset.timer) || 0, `cod-offer-${b.dataset.key}`));
 }
@@ -984,7 +985,7 @@ function renderForm(root, config, state, handlers) {
   for (const f of fields) (f.belowSubmit ? below : box).appendChild(renderField(f, config, state, () => update(root, state)));
   if (!below.childElementCount) below.remove();
   if (config.addons.length) {
-    void import("./addons-ClKmvI9F.js").then(({ renderAddons }) => {
+    void import("./addons-Dof_iS_O.js").then(({ renderAddons }) => {
       renderAddons(root.querySelector(".cod-addons-slot"), config, state, () => update(root, state));
     });
   }
@@ -1328,7 +1329,7 @@ function repaintOffers(root, state) {
   }
   const addonsSlot = root.querySelector(".cod-addons-slot");
   if (addonsSlot && config.addons.length) {
-    void import("./addons-ClKmvI9F.js").then(({ renderAddons }) => {
+    void import("./addons-Dof_iS_O.js").then(({ renderAddons }) => {
       addonsSlot.innerHTML = "";
       renderAddons(addonsSlot, config, state, () => update(root, state));
     });
@@ -1790,7 +1791,7 @@ async function mount(opts) {
   root.className = "cod-root";
   shadow.appendChild(root);
   root.innerHTML = `<div class="cod-skeleton"><span></span><span></span><span></span></div>`;
-  if (host.dataset.mode !== "embedded") void import("./trigger-B3o8ccpU.js").catch(() => void 0);
+  if (host.dataset.mode !== "embedded") void import("./trigger-BewRWREk.js").catch(() => void 0);
   let config;
   try {
     config = await api.config(opts.productId, opts.variantId);
@@ -1809,6 +1810,7 @@ ${config.tokens.customCss}`;
   preloadParts(config);
   const isCart = host.dataset.cart === "true";
   const renderInto = (mountRoot) => {
+    var _a3;
     if (isCart) {
       renderCartInto(mountRoot, config);
       return;
@@ -1824,10 +1826,14 @@ ${config.tokens.customCss}`;
     renderForm(mountRoot, config, state, {
       onSubmit: () => submit(mountRoot, config, state)
     });
+    let pageQty = (_a3 = fromPage == null ? void 0 : fromPage.qty) != null ? _a3 : null;
     const sync = () => {
       followPageVariant(opts.productId, state);
       const q = pageQuantity(state.variantId);
-      if (q) state.setQtyFromPage(q);
+      if (q && q !== pageQty) {
+        pageQty = q;
+        state.setQtyFromPage(q);
+      }
     };
     followPageVariant(opts.productId, state);
     const watch = window.setInterval(() => {
@@ -1853,7 +1859,7 @@ ${config.tokens.customCss}`;
   };
   const mode = isCart ? "popup" : host.dataset.mode === "popup" || host.dataset.mode === "embedded" ? host.dataset.mode : config.displayMode === "POPUP" ? "popup" : "embedded";
   if (mode === "popup") {
-    const { renderTrigger } = await import("./trigger-B3o8ccpU.js");
+    const { renderTrigger } = await import("./trigger-BewRWREk.js");
     root.innerHTML = "";
     root.classList.add("cod-root-trigger");
     const floating = host.dataset.floating === "true";
@@ -1897,7 +1903,7 @@ function preloadParts(config) {
   if (preloaded) return;
   preloaded = true;
   const go = () => {
-    if (config.addons.length) void import("./addons-ClKmvI9F.js").catch(() => void 0);
+    if (config.addons.length) void import("./addons-Dof_iS_O.js").catch(() => void 0);
     if (config.fields.some((f) => f.type === "location")) {
       void import("./map-BOUckXBW.js").catch(() => void 0);
       try {
@@ -2219,7 +2225,7 @@ ${config.tokens.customCss}`;
     layer.className = "cod-root cod-exit-layer";
     layer.hidden = true;
     body.insertBefore(layer, formRoot);
-    void import("./exit-CM8R3l7u.js").then(({ createExitFlow }) => {
+    void import("./exit-B5QpeTt9.js").then(({ createExitFlow }) => {
       if (closed) return;
       exitFlow = createExitFlow({
         cfg: exitCfg,
@@ -2463,7 +2469,7 @@ async function submit(root, config, state) {
     return;
   }
   const addonEls = root.querySelectorAll("[data-addon-id]");
-  if (addonEls.length) {
+  if (config.addons.length) {
     const on = new Set([...addonEls].filter((el) => {
       var _a2;
       return el.classList.contains("cod-upsell-on") || !!((_a2 = el.querySelector('input[type="checkbox"]')) == null ? void 0 : _a2.checked);
