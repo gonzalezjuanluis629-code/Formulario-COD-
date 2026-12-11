@@ -22,9 +22,11 @@ export function renderOffers(host: HTMLElement, config: WidgetConfig, state: For
     state.preselectDone = true;
     return;
   }
-  // La página ya tiene su caja de ofertas (o el comerciante las ocultó): no se
-  // repiten. El precio de la oferta se aplica igual con la cantidad de la página.
-  if (state.pageManagesQty || config.tokens.offerCard.showInForm === false) return;
+  // Las tarjetas salen también cuando la página tiene su propia caja de ofertas
+  // («hermanas»): empiezan con la que el cliente marcó en la página y desde el
+  // formulario la puede cambiar. No salen si el comerciante las ocultó ni en el
+  // pedido desde el carrito (son de un solo producto).
+  if (state.cart || config.tokens.offerCard.showInForm === false) return;
 
   // Precio de la variante elegida (sigue la talla/color que el cliente marque en la página).
   const unit = state.unitPriceCents;
@@ -112,6 +114,8 @@ export function renderOffers(host: HTMLElement, config: WidgetConfig, state: For
   wrap.querySelectorAll<HTMLButtonElement>('.cod-offer').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.qty = Number(btn.dataset.qty) || 1;
+      // Ya la eligió en el formulario: la de la página deja de mandar aquí.
+      state.qtyFromPage = false;
       wrap.querySelectorAll('.cod-offer').forEach((b) => b.setAttribute('aria-checked', String(b === btn)));
       onChange();
     });

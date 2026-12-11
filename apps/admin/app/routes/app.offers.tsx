@@ -400,7 +400,7 @@ export default function Offers() {
                     <Checkbox label="Mostrar las tarjetas en el formulario" checked={card.showInForm}
                       onChange={(v) => { setCard({ ...card, showInForm: v }); setDirty(true); }}
                       helpText={card.showInForm
-                        ? 'Desmárcalo si las ofertas ya están en tu página de producto: el cliente elige ahí y el formulario cobra con el precio de la oferta.'
+                        ? 'Si tu página ya tiene su caja de ofertas, las tarjetas salen igual en el formulario y empiezan con la que el cliente marcó en la página; ahí la puede cambiar. Desmárcalo si prefieres que no salgan.'
                         : 'Las tarjetas no salen en el formulario. El cliente elige la cantidad en tu página y se cobra con el precio de la oferta de esa cantidad.'} />
                     {card.showInForm && (
                       <Box paddingBlockStart="300">

@@ -55,7 +55,7 @@ async function waitFor(fn, ms, every = 250) {
 }
 
 /* ── Página de producto falsa (con su selector de cantidad) ── */
-function productPage() {
+function productPage(opts = {}) {
   const loader = `${PUBLIC_API}/storefront/loader.js?shop=${encodeURIComponent(SHOP)}&k=${encodeURIComponent(SEED.storefrontKey)}`;
   return `<!doctype html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${FIX.PRODUCT_TITLE}</title>
@@ -65,7 +65,9 @@ function productPage() {
 <h1>${FIX.PRODUCT_TITLE}</h1><div class="price">RD$1,450.00</div>
 <form method="post" action="/cart/add" id="product-form-main">
   <input type="hidden" name="id" value="${FIX.VARIANT_ID}">
-  <label for="Quantity">Cantidad</label><input id="Quantity" type="number" name="quantity" value="1" min="1">
+  ${opts.offerBox ? `<fieldset data-pd-offers><legend>Elige tu oferta</legend>
+    ${[1, 2, 3].map((q) => `<label><input type="radio" name="pd-offer" value="${q}"${q === opts.offerBox ? ' checked' : ''}> ${q} unidad${q > 1 ? 'es' : ''} · RD$${[1450, 2600, 3600][q - 1]}</label>`).join('<br>')}
+  </fieldset><input type="hidden" name="quantity" value="${opts.offerBox}">` : `<label for="Quantity">Cantidad</label><input id="Quantity" type="number" name="quantity" value="1" min="1">`}
   <button type="submit" name="add">Agregar al carrito</button>
 </form>
 <div data-cod-product data-product-id="${FIX.PRODUCT_GID}" data-variant-id="${FIX.VARIANT_GID}" hidden></div>
@@ -106,7 +108,7 @@ async function seedScenario({ offers = [], addons = [] }) {
 let phoneSeq = 0;
 function nextPhone() { phoneSeq += 1; return `809 55${String(phoneSeq).padStart(1, '0')} ${String(1000 + phoneSeq * 37).slice(-4)}`; }
 
-async function newPage(browser, rec) {
+async function newPage(browser, rec, pageOpts = {}) {
   const context = await browser.newContext({ viewport: { width: Number(process.env.E2E_VW || 412), height: 860 }, isMobile: true, locale: 'es-DO' });
   await context.route('**/*', async (route) => {
     const req = route.request();
@@ -114,7 +116,7 @@ async function newPage(browser, rec) {
     let u;
     try { u = new URL(url); } catch { return route.abort(); }
     if (u.hostname === SHOP) {
-      if (u.pathname === `/products/${FIX.PRODUCT_HANDLE}`) return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: productPage() });
+      if (u.pathname === `/products/${FIX.PRODUCT_HANDLE}`) return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: productPage(pageOpts) });
       if (u.pathname === '/cart.js') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: 'e2e-cart', total_price: 0, items: [] }) });
       return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>ok</title>' });
     }
@@ -215,7 +217,7 @@ async function scenario(browser, id, title, opts) {
   console.log(`\n── ${id}: ${title} ──`);
   const ids = await seedScenario(opts.seed);
   const rec = { api: [], pageErrors: [], notes: {} };
-  const { context, page } = await newPage(browser, rec);
+  const { context, page } = await newPage(browser, rec, opts.page);
   try {
     await page.goto(`https://${SHOP}/products/${FIX.PRODUCT_HANDLE}?variant=${FIX.VARIANT_ID}`, { waitUntil: 'domcontentloaded' });
     await opts.steps({ page, rec, ids, phone: nextPhone() });
@@ -453,6 +455,32 @@ async function main() {
       expect: { [FIX.VARIANT_GID]: 3 },
     });
   }
+
+  // Caja de ofertas del TEMA con «2 unidades» marcada: las tarjetas del formulario
+  // salen también («hermanas»), empiezan en 2 y el cliente la cambia a 3.
+  await prisma.theme.updateMany({ where: { shopId: SEED.shopId }, data: { tokens: { submit: { priceDisplay: 'total' }, offerCard: { layout: 'row' } } } });
+  await scenario(browser, 'S10', 'oferta del tema marcada (2) + tarjetas del formulario', {
+    page: { offerBox: 2 },
+    seed: { offers: [
+      { key: 'o1', minQty: 1, title: '1 unidad' },
+      { key: 'o2', minQty: 2, bundlePriceCents: 260000, title: '2 unidades' },
+      { key: 'o3', minQty: 3, bundlePriceCents: 360000, title: '3 unidades' },
+    ] },
+    steps: async ({ page, rec, phone }) => {
+      await openForm(page);
+      rec.notes['al abrir'] = (await uiState(page)).checkedQty;
+      if (shot) await page.screenshot({ path: path.join(shot, 'ofertas-hermanas.png') });
+      await clickCard(page, 3);
+      await fillContact(page, phone);
+      await chooseProvince(page, SD);
+      await fillAddressAndSubmit(page, rec);
+    },
+    ui: (rec) => {
+      check(rec.notes['al abrir'] === 2, 'S10: las tarjetas salen y empiezan con la oferta del tema (2)', `marcada al abrir: ${rec.notes['al abrir']}`);
+      check(rec.beforeSubmit?.checkedQty === 3, 'S10: el cliente la cambia en el formulario (3)', `marcada: ${rec.beforeSubmit?.checkedQty}`);
+    },
+    expect: { [FIX.VARIANT_GID]: 3 },
+  });
 
   await browser.close();
   await prisma.$disconnect();
