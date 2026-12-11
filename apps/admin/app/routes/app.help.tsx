@@ -4,6 +4,7 @@ import { useFetcher, useLoaderData } from 'react-router';
 import type { ActionFunctionArgs, LoaderFunctionArgs } from 'react-router';
 import { HelpBannerSchema, ShopSettingsSchema, ThemeTokensSchema, type Field, type HelpBanner } from '@cod/contracts';
 import { requireShop } from '../lib/shop.server';
+import { gpsOn } from '../lib/gps.server';
 import { db } from '../db.server';
 import { Preview } from '../features/builder/Preview';
 import { DEFAULT_FIELDS } from '../lib/defaults';
@@ -25,6 +26,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   ]);
   const version = form?.currentVersionId ? await db.formVersion.findUnique({ where: { id: form.currentVersionId } }) : null;
   return {
+    gpsEnabled: gpsOn(shop),
     help: settings.helpBanner,
     /** El número de «Después del pedido»: se usa si aquí no se pone otro. */
     fallbackPhone: settings.confirmation.whatsapp.phone.replace(/\D/g, ''),
@@ -188,7 +190,7 @@ export default function HelpBannerPage() {
           </div>
 
           <div className="cod-editor-preview">
-            <Preview fields={data.fields} tokens={data.tokens} shipping={data.shipping} help={{ ...x, phone: usedPhone }}
+            <Preview gpsEnabled={data.gpsEnabled} fields={data.fields} tokens={data.tokens} shipping={data.shipping} help={{ ...x, phone: usedPhone }}
               hint="Así sale el aviso en la tienda, abajo del formulario. Se queda a la vista aunque el cliente suba o baje." />
           </div>
         </div>

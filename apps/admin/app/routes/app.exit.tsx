@@ -8,6 +8,7 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from 'react-router';
 import { EXIT_GIFT_ICONS, EXIT_OFFER_CODE, ExitIntentSchema, MAX_EXIT_GIFTS, ShopSettingsSchema, ThemeTokensSchema, type ExitGift, type ExitIntent, type Field } from '@cod/contracts';
 import { Prisma } from '@prisma/client';
 import { requireShop } from '../lib/shop.server';
+import { gpsOn } from '../lib/gps.server';
 import { db } from '../db.server';
 import { Preview } from '../features/builder/Preview';
 import { DEFAULT_FIELDS } from '../lib/defaults';
@@ -91,6 +92,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   }
 
   return {
+    gpsEnabled: gpsOn(shop),
     exit: settings.exitIntent,
     fields: ((version?.schema as Field[] | undefined) ?? DEFAULT_FIELDS),
     tokens: ThemeTokensSchema.parse(theme?.tokens ?? {}),
@@ -359,7 +361,7 @@ export default function ExitIntentPage() {
                   </div>
                 )}
                 <div style={{ flex: 1, minHeight: 0 }}>
-                  <Preview fields={data.fields} tokens={data.tokens} shipping={data.shipping} exit={pv}
+                  <Preview gpsEnabled={data.gpsEnabled} fields={data.fields} tokens={data.tokens} shipping={data.shipping} exit={pv}
                     hint={tab === 'offer'
                       ? 'Así salen los regalos en la tienda (con un precio de ejemplo). Los colores son los de tu diseño o los que elijas en «Colores».'
                       : 'Así sale la pregunta. Las respuestas llegan a «Resultados».'} />

@@ -10,6 +10,7 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from 'react-router';
 import { AddonSchema, OfferSchema, ShopSettingsSchema, ThemeTokensSchema, type Addon, type Field, type Offer, type ThemeTokens } from '@cod/contracts';
 import { DO_PROVINCES } from '@cod/geo';
 import { requireShop } from '../lib/shop.server';
+import { gpsOn } from '../lib/gps.server';
 import { pickResources } from '../lib/base';
 import { db } from '../db.server';
 import { productInfo } from '../lib/products.server';
@@ -142,6 +143,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   });
 
   return {
+    gpsEnabled: gpsOn(shop),
     offers, addons,
     discounts: discounts.map((d) => {
       const c = (d.conditions ?? {}) as { productIds?: unknown; productTitles?: unknown };
@@ -188,6 +190,8 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result | 
           subtitle: o.subtitle, badge: o.badge, bundlePriceCents: o.bundlePriceCents, preselected: o.preselected,
           discountCents: o.discountCents, productIds: o.productIds,
           productTitles: d.products.map((p) => p.title), provinces: o.provinces,
+          // Aspecto de la tarjeta (animación, borde, colores, temporizador): sin esto se perdía al guardar.
+          style: o.style,
         },
       };
       if (d.id.startsWith('new-')) keepOffers.push((await db.offer.create({ data: { shopId: shop.id, ...data } })).id);
@@ -467,7 +471,7 @@ export default function Offers() {
                       <CardAnimationPicker value={o.animation} speed={o.animationSpeed}
                         border={o.customColors ? (o.border === 'none' ? 'none' : o.border) : 'solid'}
                         borderColor={o.customColors ? o.borderColor : '#4f6b94'} background={o.customColors ? o.bg : '#ffffff'}
-                        sample={o.title.trim().slice(0, 22) || `${o.minQty || 2} unidades`} stopHint="Se detiene cuando el cliente elige esta oferta."
+                        sample={o.title.trim().slice(0, 22) || `${o.minQty || 2} unidades`} stopHint="Sigue moviéndose aunque el cliente la tenga marcada."
                         onChange={(v) => updOffer(o.id, { animation: v })} onSpeed={(v) => updOffer(o.id, { animationSpeed: v })} />
                       {(o.badge.trim() || o.badgeTimer) && (<>
                         <Choice label="Lado de la cinta" value={o.badgeSide} onChange={(v) => updOffer(o.id, { badgeSide: v as OfferDraft['badgeSide'] })}
@@ -626,7 +630,7 @@ export default function Offers() {
           </div>
 
           <div className="cod-editor-preview">
-            <Preview fields={data.fields} tokens={pvTokens} offers={pvOffers} addons={pvAddons}
+            <Preview gpsEnabled={data.gpsEnabled} fields={data.fields} tokens={pvTokens} offers={pvOffers} addons={pvAddons}
               unitPriceCents={pvProduct?.priceCents ?? 0} shipping={data.shipping} focus={tab === 'extras' ? 'addons' : tab === 'qty' ? 'offers' : null}
               hint={pvProduct
                 ? `Así se ven en «${pvProduct.title}» (precio en Shopify: ${money(pvProduct.priceCents ?? 0)}). Pulsa las tarjetas para probarlas.`

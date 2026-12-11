@@ -7,6 +7,7 @@ import { useFetcher, useLoaderData, useNavigate, useSearchParams } from 'react-r
 import type { ActionFunctionArgs, LoaderFunctionArgs } from 'react-router';
 import { AddonSchema, FieldSchema, OfferSchema, ThemeTokensSchema, type Field, type ThemeTokens } from '@cod/contracts';
 import { requireShop } from '../lib/shop.server';
+import { gpsOn } from '../lib/gps.server';
 import { pickResources, useBase } from '../lib/base';
 import { db } from '../db.server';
 import { FieldList } from '../features/builder/FieldList';
@@ -43,6 +44,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
     .flatMap((r) => (r.success ? [r.data] : []));
 
   return {
+    gpsEnabled: gpsOn(shop),
     form: {
       id: form.id, name: form.name, status: form.status, displayMode: form.displayMode,
       assignment: form.assignments[0]
@@ -336,7 +338,7 @@ export default function FormEditor() {
 
           {/* ── Vista previa, siempre visible ── */}
           <div className="cod-editor-preview">
-            <Preview
+            <Preview gpsEnabled={data.gpsEnabled}
               fields={fields}
               tokens={tokens}
               selectedKey={tab === 'fields' ? selected : null}
