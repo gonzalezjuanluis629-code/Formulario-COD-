@@ -122,6 +122,21 @@ async function handle(
   }
 }
 
+/** Cliente para `orderCreate` (se crea o se usa el que ya tiene ese teléfono o correo). */
+export function customerFor(pii: { firstName?: string | null; lastName?: string | null; phoneE164?: string | null; email?: string | null }): { toUpsert: Record<string, string> } | undefined {
+  const toUpsert: Record<string, string> = {};
+  const first = (pii.firstName ?? '').trim();
+  const last = (pii.lastName ?? '').trim();
+  if (first) toUpsert.firstName = first.slice(0, 255);
+  if (last) toUpsert.lastName = last.slice(0, 255);
+  if (pii.phoneE164 && /^\+[1-9]\d{6,14}$/.test(pii.phoneE164)) toUpsert.phone = pii.phoneE164;
+  const email = cleanEmail(pii.email ?? null);
+  if (email) toUpsert.email = email;
+  // Sin teléfono ni correo Shopify no puede reconocer al cliente: el pedido va sin él.
+  if (!toUpsert.phone && !toUpsert.email) return undefined;
+  return { toUpsert };
+}
+
 async function createOrder(prisma: PrismaClient, log: Logger, submissionId: string): Promise<void> {
   const sub = await prisma.submission.findUnique({
     where: { id: submissionId },
@@ -186,6 +201,10 @@ async function createOrder(prisma: PrismaClient, log: Logger, submissionId: stri
       currency: settings.currency,
       email: cleanEmail(pii.email) ?? undefined,
       phone: pii.phoneE164 as string | undefined,
+      // El cliente del pedido (nombre y teléfono). Sin esto, los pedidos sin
+      // correo salían «Sin cliente» en Shopify (Shopify solo lo crea con correo).
+      // Si ya existe con ese teléfono o correo, se usa el mismo.
+      customer: customerFor(pii) as { toUpsert: Record<string, string> } | undefined,
       note: pii.note ?? undefined,
       tags,
       customAttributes: attrs,
@@ -336,6 +355,10 @@ async function createOrder(prisma: PrismaClient, log: Logger, submissionId: stri
   type O = typeof sent.order;
   const withNote = (o: O, line: string) => [o.note, line].filter(Boolean).join('\n');
   const fixes: { name: string; test: RegExp; apply: (o: O) => O | null }[] = [
+    // Primero: si Shopify no acepta los datos del cliente (p. ej. ese correo y ese
+    // teléfono son de dos clientes distintos), el pedido se crea sin cliente, como antes.
+    { name: 'cliente', test: /customer|cliente/i,
+      apply: (o) => o.customer ? { ...o, customer: undefined } : null },
     { name: 'provincia', test: /province|zone|provincia/i,
       apply: (o) => o.shippingAddress.provinceCode ? { ...o, shippingAddress: { ...o.shippingAddress, provinceCode: undefined } } : null },
     { name: 'correo', test: /email|correo/i,
@@ -362,7 +385,9 @@ async function createOrder(prisma: PrismaClient, log: Logger, submissionId: stri
     const removed: string[] = [];
     for (const e of errs) {
       const text = `${e.field?.join('.') ?? ''} ${e.message}`;
-      for (const f of fixes) {
+      // Un error de los datos del cliente solo quita el cliente (no el teléfono ni el correo del pedido).
+      const onCustomer = (e.field ?? []).some((x) => /customer/i.test(x));
+      for (const f of onCustomer ? fixes.filter((x) => x.name === 'cliente') : fixes) {
         if (removed.includes(f.name) || !f.test.test(text)) continue;
         const fixed = f.apply(next);
         if (fixed) { next = fixed; removed.push(f.name); }

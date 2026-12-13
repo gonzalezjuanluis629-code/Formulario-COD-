@@ -112,6 +112,10 @@ function orderCreate(vars) {
   if (!a.address1) err(['order', 'shippingAddress', 'address1'], "Address1 can't be blank");
   if (!a.countryCode) err(['order', 'shippingAddress', 'countryCode'], "Country can't be blank");
   if (o.phone && !/^\+\d{8,15}$/.test(o.phone)) err(['order', 'phone'], 'Phone is invalid');
+  // Cliente: como Shopify, un teléfono que ya es de otro cliente se rechaza (simulado con +18295550199).
+  const cu = o.customer && o.customer.toUpsert;
+  if (cu && cu.phone && !/^\+\d{8,15}$/.test(cu.phone)) err(['order', 'customer', 'toUpsert', 'phone'], 'Phone is invalid');
+  if (cu && cu.phone === '+18295550199') err(['order', 'customer', 'toUpsert', 'phone'], 'Phone has already been taken');
   if (errs.length) return { orderCreate: { order: null, userErrors: errs } };
 
   const orders = loadOrders();
