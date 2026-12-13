@@ -136,7 +136,12 @@ function orderCreate(vars) {
 function shopifyGraphql(body) {
   const q = String(body.query || '');
   const v = body.variables || {};
-  if (/\borderCreate\s*\(/.test(q)) return { op: 'orderCreate', data: orderCreate(v) };
+  if (/\borderCreate\s*\(/.test(q)) {
+    // Como Shopify de verdad: el cliente sin correo ni id rechaza TODA la llamada (error general).
+    const cu = v.order && v.order.customer && v.order.customer.toUpsert;
+    if (cu && !cu.email && !cu.id) return { op: 'orderCreate', errors: [{ message: 'OrderCreateUpsertCustomerAttributesInput requires at least one of id, email' }] };
+    return { op: 'orderCreate', data: orderCreate(v) };
+  }
   if (/\bproductVariant\s*\(/.test(q)) return { op: 'productVariant', data: { productVariant: variantNode(v.id) } };
   if (/\bproduct\s*\(\s*id/.test(q)) return { op: 'product', data: { product: productNode(v.id) } };
   if (/\border\s*\(\s*id/.test(q)) return { op: 'order', data: { order: orderById(v.id) } };
@@ -163,7 +168,8 @@ async function mockShopify(u, method, headers, rawBody) {
       record('shopify.jsonl', { op: 'UNMOCKED', status: 200, query: String(body.query).slice(0, 400), variables: body.variables });
       return json({ errors: [{ message: 'E2E: operación de Shopify no simulada' }] });
     }
-    record('shopify.jsonl', { op: r.op, status: 200, apiVersion: u.pathname.split('/')[3], variables: body.variables, query: String(body.query).replace(/\s+/g, ' ').slice(0, 300), response: r.data });
+    record('shopify.jsonl', { op: r.op, status: 200, apiVersion: u.pathname.split('/')[3], variables: body.variables, query: String(body.query).replace(/\s+/g, ' ').slice(0, 300), response: r.data ?? null, errors: r.errors });
+    if (r.errors) return json({ errors: r.errors, extensions: throttle() });
     return json({ data: r.data, extensions: throttle() });
   }
   // Página pública del producto (ofertas de la página): sin caja de ofertas.

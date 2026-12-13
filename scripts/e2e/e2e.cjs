@@ -403,12 +403,8 @@ async function main() {
     check(order.phone === phoneE164 && a.phone === phoneE164, 'Pedido: teléfono en E.164', `order.phone=${order.phone} · shippingAddress.phone=${a.phone}`);
     // El pedido lleva su cliente (si no, sale «Sin cliente» en Shopify). Si ese teléfono
     // ya es de otro cliente (simulado con 829 555 0199), se crea igual, sin cliente.
-    const cu = order.customer?.toUpsert;
-    if (phoneE164 === '+18295550199') {
-      check(!order.customer && order.phone === phoneE164, 'Pedido: cliente en conflicto → se crea igual sin cliente', JSON.stringify(order.customer ?? null));
-    } else {
-      check(cu?.firstName === 'José' && cu?.lastName === 'Pérez' && cu?.phone === phoneE164, 'Pedido: lleva el cliente (nombre y teléfono)', JSON.stringify(order.customer ?? null));
-    }
+    // Sin correo, Shopify no acepta el cliente (rechaza TODO el pedido): va sin cliente y se crea en el primer intento.
+    check(!order.customer && order.phone === phoneE164 && creates.length === 1, 'Pedido sin correo: se crea al primer intento, sin cliente', `${creates.length} llamada(s) · ${JSON.stringify(order.customer ?? null)}`);
     check(a.address1 === ADDRESS && a.city === CITY && a.provinceCode === PROVINCE_NAME && a.countryCode === 'DO',
       'Pedido: dirección, ciudad, provincia y país', `${a.address1} · ${a.city} · ${a.provinceCode} · ${a.countryCode}`);
     const li = order.lineItems || [];

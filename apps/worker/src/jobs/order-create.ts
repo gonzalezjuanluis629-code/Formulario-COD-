@@ -131,9 +131,10 @@ export function customerFor(pii: { firstName?: string | null; lastName?: string 
   if (last) toUpsert.lastName = last.slice(0, 255);
   if (pii.phoneE164 && /^\+[1-9]\d{6,14}$/.test(pii.phoneE164)) toUpsert.phone = pii.phoneE164;
   const email = cleanEmail(pii.email ?? null);
-  if (email) toUpsert.email = email;
-  // Sin teléfono ni correo Shopify no puede reconocer al cliente: el pedido va sin él.
-  if (!toUpsert.phone && !toUpsert.email) return undefined;
+  // Shopify solo acepta crear/usar el cliente así cuando hay correo (con solo
+  // teléfono rechaza TODO el pedido): sin correo, el pedido va sin cliente.
+  if (!email) return undefined;
+  toUpsert.email = email;
   return { toUpsert };
 }
 
@@ -345,6 +346,13 @@ async function createOrder(prisma: PrismaClient, log: Logger, submissionId: stri
   const tShopify = Date.now();
   let sent = variables;
   let body = await send(sent);
+  // Si Shopify rechaza los datos del cliente con un error general (no de campo),
+  // el pedido se crea igual sin cliente: un pedido nunca se pierde por esto.
+  if (body.errors?.some((e) => /customer/i.test(e.message)) && sent.order.customer) {
+    log.warn({ submissionId, errors: body.errors.map((e) => e.message) }, 'Shopify rechazó el cliente; creando el pedido sin él');
+    sent = { ...sent, order: { ...sent.order, customer: undefined } };
+    body = await send(sent);
+  }
   const shopifyMs = Date.now() - tShopify;
   if (body.errors?.length) throw new Error(body.errors.map((e) => e.message).join('; '));
 
