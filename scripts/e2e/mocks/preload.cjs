@@ -112,6 +112,10 @@ function orderCreate(vars) {
   if (!a.address1) err(['order', 'shippingAddress', 'address1'], "Address1 can't be blank");
   if (!a.countryCode) err(['order', 'shippingAddress', 'countryCode'], "Country can't be blank");
   if (o.phone && !/^\+\d{8,15}$/.test(o.phone)) err(['order', 'phone'], 'Phone is invalid');
+  // Como Shopify: un cobro (SALE) de 0 rechaza el pedido.
+  (o.transactions || []).forEach((t) => {
+    if (t.kind === 'SALE' && !(Number(t.amountSet && t.amountSet.shopMoney && t.amountSet.shopMoney.amount) > 0)) err(['order', 'transactions'], 'Transactions Amount must be greater than zero for sale transactions');
+  });
   // Cliente: como Shopify, un teléfono que ya es de otro cliente se rechaza (simulado con +18295550199).
   const cu = o.customer && o.customer.toUpsert;
   if (cu && cu.phone && !/^\+\d{8,15}$/.test(cu.phone)) err(['order', 'customer', 'toUpsert', 'phone'], 'Phone is invalid');

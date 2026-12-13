@@ -288,7 +288,9 @@ async function createOrder(prisma: PrismaClient, log: Logger, submissionId: stri
             },
           }
         : {}),
-      transactions: [
+      // Total en RD$0 (todo gratis o con descuento completo): Shopify no acepta un
+      // cobro de 0 y rechazaba el pedido entero. Sin cobro, el pedido se crea igual.
+      ...(totals.totalCents > 0 ? { transactions: [
         {
           kind: 'SALE',
           status: 'PENDING', // contra entrega
@@ -300,7 +302,7 @@ async function createOrder(prisma: PrismaClient, log: Logger, submissionId: stri
             },
           },
         },
-      ],
+      ] } : {}),
     },
     options: {
       inventoryBehaviour: 'DECREMENT_IGNORING_POLICY',
