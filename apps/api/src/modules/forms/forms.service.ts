@@ -127,6 +127,8 @@ export class FormsService {
       tracking: {
         ...s.tracking,
         metaCapiToken: '',
+        // Los otros píxeles: solo su número; el token NUNCA sale al navegador.
+        extraMetaPixels: (s.tracking.extraMetaPixels ?? []).map((p) => ({ pixelId: p.pixelId, capiToken: '' })),
         metaTestCode: '',
         tiktokToken: '',
         ga4ApiSecret: '',

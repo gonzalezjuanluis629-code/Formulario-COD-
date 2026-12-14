@@ -302,6 +302,7 @@ export class SubmitService {
             valueCents: totalCents,
             currency: settings.currency,
             metaPixelId: t.metaPixelId || null,
+            extraMetaPixelIds: (t.extraMetaPixels ?? []).map((p) => String(p.pixelId ?? '').replace(/\D/g, '')).filter(Boolean),
             tiktokPixelId: t.tiktokPixelId || null,
             eventName: t.purchaseEventName || 'Purchase',
             // Coincidencia avanzada del píxel: lo mismo que va por el servidor.

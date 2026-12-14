@@ -1,7 +1,7 @@
 import { fillHelpMessage, helpBannerHtml, helpWhatsappUrl } from "./help-D3iFXhKm.js";
-import { renderExitSurvey, renderExitThanks, renderExitGifts } from "./exit-ChSPQpR-.js";
-import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-Cg8Q95ir.js";
-import { renderTrigger } from "./trigger-e9EYZm5t.js";
+import { renderExitSurvey, renderExitThanks, renderExitGifts } from "./exit-wjwNm1Fh.js";
+import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-Cs5TFKyE.js";
+import { renderTrigger } from "./trigger-BmsMmJfg.js";
 let lastFocus = null;
 let lastSelected = null;
 let lastFormKey = "";
@@ -169,6 +169,7 @@ function buildForm(root, fields, tokens, opts) {
         metaPixelId: "",
         metaCapiToken: "",
         metaTestCode: "",
+        extraMetaPixels: [],
         tiktokPixelId: "",
         tiktokToken: "",
         ga4MeasurementId: "",

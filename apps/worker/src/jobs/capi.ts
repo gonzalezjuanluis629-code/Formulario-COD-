@@ -58,7 +58,27 @@ export async function processCapiOutbox(prisma: PrismaClient, log: Logger): Prom
   }
 }
 
-type Channel = 'meta' | 'tiktok' | 'ga4';
+/** 'meta' = píxel principal; 'meta:<id>' = cada uno de los otros píxeles. */
+type Channel = 'meta' | `meta:${string}` | 'tiktok' | 'ga4';
+
+/** Píxeles de Meta que reciben la compra por servidor (sin repetir ninguno). */
+export function metaPurchaseTargets(t: TrackingConfig): Array<{ channel: Channel; pixelId: string; token: string }> {
+  const out: Array<{ channel: Channel; pixelId: string; token: string }> = [];
+  const seen = new Set<string>();
+  const add = (channel: Channel, id: unknown, token: unknown) => {
+    const pixelId = String(id ?? '').replace(/\D/g, '');
+    const tok = String(token ?? '').trim();
+    if (!pixelId || !tok || seen.has(pixelId)) return;
+    seen.add(pixelId);
+    out.push({ channel, pixelId, token: tok });
+  };
+  add('meta', t.metaPixelId, t.metaCapiToken);
+  for (const p of t.extraMetaPixels ?? []) {
+    const id = String(p?.pixelId ?? '').replace(/\D/g, '');
+    add(`meta:${id}`, id, p?.capiToken);
+  }
+  return out;
+}
 
 /**
  * Hora del evento = cuando el cliente pidió (la misma del píxel del navegador),
@@ -89,9 +109,10 @@ async function dispatch(prisma: PrismaClient, log: Logger, submissionId: string,
   const eventTime = purchaseEventTime(sub.createdAt);
 
   /* ── Meta CAPI ── */
-  t.metaPixelId = String(t.metaPixelId ?? '').replace(/\D/g, '');
-  t.metaCapiToken = String(t.metaCapiToken ?? '').trim();
-  if (t.metaPixelId && t.metaCapiToken && !sent.has('meta')) {
+  // El píxel principal y los otros de la tienda (cada uno con su token). Mismo
+  // event_id que el navegador en todos: cada píxel cuenta la compra una sola vez.
+  const metaTargets = metaPurchaseTargets(t);
+  if (metaTargets.some((m) => !sent.has(m.channel))) {
     // Teléfono, nombre, apellido, ciudad, provincia, país y external_id cifrados
     // con SHA-256; IP, navegador, fbp y fbc sin cifrar (así los pide Meta).
     const userData = metaUserData(matchOf(pii), sha256, {
@@ -111,15 +132,18 @@ async function dispatch(prisma: PrismaClient, log: Logger, submissionId: string,
     };
     if (t.metaTestCode) body.test_event_code = t.metaTestCode;
 
-    sends.push(
-      fetch(`https://graph.facebook.com/v21.0/${t.metaPixelId}/events?access_token=${t.metaCapiToken}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-      }).then(async (r) => {
-        if (!r.ok) throw new Error(`Meta ${r.status}: ${await r.text()}`);
-        sent.add('meta');
-        log.info({ shop: sub.shop.domain, eventId: sub.id }, 'Meta Purchase enviado (CAPI)');
-      }),
-    );
+    for (const target of metaTargets) {
+      if (sent.has(target.channel)) continue;
+      sends.push(
+        fetch(`https://graph.facebook.com/v21.0/${target.pixelId}/events?access_token=${encodeURIComponent(target.token)}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+        }).then(async (r) => {
+          if (!r.ok) throw new Error(`Meta ${target.pixelId} ${r.status}: ${await r.text()}`);
+          sent.add(target.channel);
+          log.info({ shop: sub.shop.domain, pixel: target.pixelId, eventId: sub.id }, 'Meta Purchase enviado (CAPI)');
+        }),
+      );
+    }
   }
 
   /* ── TikTok ── */
@@ -217,6 +241,7 @@ interface TrackingConfig {
   metaPixelId?: string;
   metaCapiToken?: string;
   metaTestCode?: string;
+  extraMetaPixels?: Array<{ pixelId?: string; capiToken?: string }>;
   tiktokPixelId?: string;
   tiktokToken?: string;
   ga4MeasurementId?: string;

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  BlockStack, Card, Checkbox, Frame, Layout, Page, Select, Text, TextField, Banner,
+  BlockStack, Button, Card, Checkbox, Frame, InlineStack, Layout, Page, Select, Text, TextField, Banner,
 } from '@shopify/polaris';
 import { SavedToast } from '../components/SavedToast';
 import { useFetcher, useLoaderData } from 'react-router';
@@ -258,6 +258,38 @@ export default function Settings() {
                   onChange={(v) => setS({ ...s, tracking: { ...s.tracking, metaCapiToken: v } })}
                   autoComplete="off" type="password"
                   helpText="Events Manager → Configuración → Conversions API → Generar token." />
+                <Text as="h3" variant="headingSm">Otros píxeles de Meta (opcional)</Text>
+                <Text as="p" variant="bodySm" tone="subdued">
+                  Si la tienda usa otro píxel (por ejemplo, el de la app «Facebook e Instagram» de Shopify),
+                  ponlo aquí con su token: la compra también le llega por servidor, con el mismo ID que la del
+                  navegador, así cada píxel la cuenta una sola vez.
+                </Text>
+                {(s.tracking.extraMetaPixels ?? []).map((px, i) => {
+                  const set = (patch: Partial<{ pixelId: string; capiToken: string }>) => {
+                    const list = [...(s.tracking.extraMetaPixels ?? [])];
+                    list[i] = { ...list[i], ...patch };
+                    setS({ ...s, tracking: { ...s.tracking, extraMetaPixels: list } });
+                  };
+                  return (
+                    <InlineStack key={i} gap="200" blockAlign="end" wrap={false}>
+                      <div style={{ flex: 1 }}>
+                        <TextField label={`Pixel ID ${i + 2}`} value={px.pixelId} autoComplete="off"
+                          onChange={(v) => set({ pixelId: v.replace(/\D/g, '') })} placeholder="Ej. 1183865280645378" />
+                      </div>
+                      <div style={{ flex: 1 }}>
+                        <TextField label="Token de Conversions API" value={px.capiToken} type="password" autoComplete="off"
+                          onChange={(v) => set({ capiToken: v })} />
+                      </div>
+                      <Button variant="plain" tone="critical" onClick={() => setS({ ...s, tracking: { ...s.tracking, extraMetaPixels: (s.tracking.extraMetaPixels ?? []).filter((_, j) => j !== i) } })}>Quitar</Button>
+                    </InlineStack>
+                  );
+                })}
+                {(s.tracking.extraMetaPixels ?? []).length < 5 && (
+                  <InlineStack>
+                    <Button onClick={() => setS({ ...s, tracking: { ...s.tracking, extraMetaPixels: [...(s.tracking.extraMetaPixels ?? []), { pixelId: '', capiToken: '' }] } })}>Agregar otro píxel</Button>
+                  </InlineStack>
+                )}
+
                 <TextField label="Test event code (opcional)" value={s.tracking.metaTestCode}
                   onChange={(v) => setS({ ...s, tracking: { ...s.tracking, metaTestCode: v } })}
                   autoComplete="off" helpText="Para verificar en «Probar eventos» del Events Manager." />

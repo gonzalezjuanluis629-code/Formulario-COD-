@@ -81,6 +81,8 @@ async function main() {
           metaPixelId: process.env.E2E_PIXEL_ID,
           metaCapiToken: 'FAKE_TOKEN',
           metaTestCode: 'TEST_E2E',
+          // Otro píxel de la tienda (como el de la app de Shopify) con su token.
+          extraMetaPixels: [{ pixelId: '1183865280645378', capiToken: 'FAKE_TOKEN_2' }],
           purchaseEventName: 'Purchase',
         },
       },

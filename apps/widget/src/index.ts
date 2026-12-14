@@ -965,10 +965,10 @@ function shopifyMetaPixels(): string[] {
 }
 
 /** Píxeles de Meta a los que va el evento: el que puso la tienda en Ajustes y los de la app de Shopify. */
-function metaPixelIds(configured: string | null | undefined): string[] {
+function metaPixelIds(configured: string | null | undefined, extra: string[] = []): string[] {
   // Solo números: «1005… » con un espacio sería otro píxel y la compra saldría dos veces.
-  const id = String(configured ?? '').replace(/\D/g, '');
-  return Array.from(new Set([...(id ? [id] : []), ...shopifyMetaPixels()]));
+  const ids = [configured, ...extra].map((v) => String(v ?? '').replace(/\D/g, '')).filter(Boolean);
+  return Array.from(new Set([...ids, ...shopifyMetaPixels()]));
 }
 
 /** Envía el evento a cada píxel por separado (sin tocar otros píxeles que tenga el tema). */
@@ -1007,7 +1007,7 @@ function announce(name: 'figui:cod-open' | 'figui:cod-order'): void {
 function fireCheckoutPixel(config: WidgetConfig): void {
   announce('figui:cod-open');
   try {
-    const ids = metaPixelIds(config.settings.tracking.metaPixelId);
+    const ids = metaPixelIds(config.settings.tracking.metaPixelId, (config.settings.tracking.extraMetaPixels ?? []).map((p) => p.pixelId));
     if (!ids.length || checkoutFired) return;
     checkoutFired = true;
     trackMeta(ids, 'InitiateCheckout', { currency: config.settings.currency, value: (config.product?.unitPriceCents ?? 0) / 100 }, { eventID: checkoutId() });
@@ -1023,7 +1023,7 @@ function firePurchasePixel(p: NonNullable<import('@cod/contracts').SubmitRespons
   const value = p.valueCents / 100;
 
   try {
-    const metaIds = metaPixelIds(p.metaPixelId);
+    const metaIds = metaPixelIds(p.metaPixelId, p.extraMetaPixelIds ?? []);
     if (metaIds.length) trackMeta(metaIds, p.eventName, { currency: p.currency, value }, { eventID: p.eventId }, p.userData);
 
     if (p.tiktokPixelId) {

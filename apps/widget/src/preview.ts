@@ -177,7 +177,7 @@ function buildForm(root: HTMLElement, fields: Field[], tokens: ThemeTokens, opts
         turnstileSiteKey: '', turnstileSecret: '',
       },
       tracking: {
-        metaPixelId: '', metaCapiToken: '', metaTestCode: '', tiktokPixelId: '', tiktokToken: '',
+        metaPixelId: '', metaCapiToken: '', metaTestCode: '', extraMetaPixels: [], tiktokPixelId: '', tiktokToken: '',
         ga4MeasurementId: '', ga4ApiSecret: '', purchaseEventName: 'Purchase',
       },
       storefront: { autoPlace: true, floating: true, cartButton: true },

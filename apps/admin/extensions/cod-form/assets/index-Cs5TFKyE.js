@@ -1009,7 +1009,7 @@ function renderForm(root, config, state, handlers) {
   if (!below.childElementCount) below.remove();
   if (!top.childElementCount) top.remove();
   if (config.addons.length) {
-    void import("./addons-mBxFQUej.js").then(({ renderAddons }) => {
+    void import("./addons-Bbp44erl.js").then(({ renderAddons }) => {
       renderAddons(root.querySelector(".cod-addons-slot"), config, state, () => update(root, state));
     });
   }
@@ -1038,7 +1038,7 @@ function renderForm(root, config, state, handlers) {
     closed = state.closedAddons.size;
     const slot = root.querySelector(".cod-addons-slot");
     if (!slot || !config.addons.length) return;
-    void import("./addons-mBxFQUej.js").then(({ renderAddons }) => {
+    void import("./addons-Bbp44erl.js").then(({ renderAddons }) => {
       slot.innerHTML = "";
       renderAddons(slot, config, state, () => update(root, state));
     });
@@ -1371,7 +1371,7 @@ function repaintOffers(root, state) {
   }
   const addonsSlot = root.querySelector(".cod-addons-slot");
   if (addonsSlot && config.addons.length) {
-    void import("./addons-mBxFQUej.js").then(({ renderAddons }) => {
+    void import("./addons-Bbp44erl.js").then(({ renderAddons }) => {
       addonsSlot.innerHTML = "";
       renderAddons(addonsSlot, config, state, () => update(root, state));
     });
@@ -1854,7 +1854,7 @@ async function mount(opts) {
   root.className = "cod-root";
   shadow.appendChild(root);
   root.innerHTML = `<div class="cod-skeleton"><span></span><span></span><span></span></div>`;
-  if (host.dataset.mode !== "embedded") void import("./trigger-e9EYZm5t.js").catch(() => void 0);
+  if (host.dataset.mode !== "embedded") void import("./trigger-BmsMmJfg.js").catch(() => void 0);
   let config;
   try {
     config = await api.config(opts.productId, opts.variantId);
@@ -1922,7 +1922,7 @@ ${config.tokens.customCss}`;
   };
   const mode = isCart ? "popup" : host.dataset.mode === "popup" || host.dataset.mode === "embedded" ? host.dataset.mode : config.displayMode === "POPUP" ? "popup" : "embedded";
   if (mode === "popup") {
-    const { renderTrigger } = await import("./trigger-e9EYZm5t.js");
+    const { renderTrigger } = await import("./trigger-BmsMmJfg.js");
     root.innerHTML = "";
     root.classList.add("cod-root-trigger");
     const floating = host.dataset.floating === "true";
@@ -1966,7 +1966,7 @@ function preloadParts(config) {
   if (preloaded) return;
   preloaded = true;
   const go = () => {
-    if (config.addons.length) void import("./addons-mBxFQUej.js").catch(() => void 0);
+    if (config.addons.length) void import("./addons-Bbp44erl.js").catch(() => void 0);
     if (config.fields.some((f) => f.type === "location")) {
       void import("./map-BOUckXBW.js").catch(() => void 0);
       try {
@@ -2288,7 +2288,7 @@ ${config.tokens.customCss}`;
     layer.className = "cod-root cod-exit-layer";
     layer.hidden = true;
     body.insertBefore(layer, formRoot);
-    void import("./exit-ChSPQpR-.js").then(({ createExitFlow }) => {
+    void import("./exit-wjwNm1Fh.js").then(({ createExitFlow }) => {
       if (closed) return;
       exitFlow = createExitFlow({
         cfg: exitCfg,
@@ -2707,9 +2707,9 @@ function shopifyMetaPixels() {
   shopifyPixelsCache = Array.from(found).slice(0, 5);
   return shopifyPixelsCache;
 }
-function metaPixelIds(configured) {
-  const id = String(configured != null ? configured : "").replace(/\D/g, "");
-  return Array.from(/* @__PURE__ */ new Set([...id ? [id] : [], ...shopifyMetaPixels()]));
+function metaPixelIds(configured, extra = []) {
+  const ids = [configured, ...extra].map((v) => String(v != null ? v : "").replace(/\D/g, "")).filter(Boolean);
+  return Array.from(/* @__PURE__ */ new Set([...ids, ...shopifyMetaPixels()]));
 }
 function trackMeta(ids, event, data, opts, userData) {
   for (const id of ids) {
@@ -2738,25 +2738,25 @@ function announce(name) {
   }
 }
 function fireCheckoutPixel(config) {
-  var _a2, _b;
+  var _a2, _b, _c;
   announce("figui:cod-open");
   try {
-    const ids = metaPixelIds(config.settings.tracking.metaPixelId);
+    const ids = metaPixelIds(config.settings.tracking.metaPixelId, ((_a2 = config.settings.tracking.extraMetaPixels) != null ? _a2 : []).map((p) => p.pixelId));
     if (!ids.length || checkoutFired) return;
     checkoutFired = true;
-    trackMeta(ids, "InitiateCheckout", { currency: config.settings.currency, value: ((_b = (_a2 = config.product) == null ? void 0 : _a2.unitPriceCents) != null ? _b : 0) / 100 }, { eventID: checkoutId() });
+    trackMeta(ids, "InitiateCheckout", { currency: config.settings.currency, value: ((_c = (_b = config.product) == null ? void 0 : _b.unitPriceCents) != null ? _c : 0) / 100 }, { eventID: checkoutId() });
   } catch {
   }
 }
 function firePurchasePixel(p) {
-  var _a2;
+  var _a2, _b;
   const value = p.valueCents / 100;
   try {
-    const metaIds = metaPixelIds(p.metaPixelId);
+    const metaIds = metaPixelIds(p.metaPixelId, (_a2 = p.extraMetaPixelIds) != null ? _a2 : []);
     if (metaIds.length) trackMeta(metaIds, p.eventName, { currency: p.currency, value }, { eventID: p.eventId }, p.userData);
     if (p.tiktokPixelId) {
       const w = window;
-      (_a2 = w.ttq) == null ? void 0 : _a2.track("CompletePayment", { currency: p.currency, value, event_id: p.eventId });
+      (_b = w.ttq) == null ? void 0 : _b.track("CompletePayment", { currency: p.currency, value, event_id: p.eventId });
     }
   } catch {
   }

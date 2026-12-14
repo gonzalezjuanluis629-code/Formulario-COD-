@@ -19,6 +19,7 @@ const OUT = process.env.E2E_OUT;
 const API_PORT = Number(process.env.E2E_API_PORT);
 const SHOP = process.env.E2E_SHOP_DOMAIN;
 const PIXEL = process.env.E2E_PIXEL_ID;
+const EXTRA_PIXEL = '1183865280645378';
 const PUBLIC_API = process.env.E2E_PUBLIC_API;
 const SEED = JSON.parse(fs.readFileSync(path.join(OUT, 'seed.json'), 'utf8'));
 const CACHE = path.join(__dirname, '.cache');
@@ -433,13 +434,22 @@ async function main() {
   const browserIcs = b.pixel.filter((p) => p.params.ev === 'InitiateCheckout');
   const hashOk = (ud, keys) => keys.filter((k) => !(Array.isArray(ud?.[k]) && ud[k].length === 1 && ud[k][0] === EXPECTED[k]));
 
-  check(purchases.length === 1, 'CAPI Purchase enviado UNA vez', `${purchases.length} Purchase(s) · ${capi.length} petición(es) a graph.facebook.com`);
-  const P = purchases[0];
+  const capiPer = purchases.reduce((m, e) => ({ ...m, [e._r.pixelId]: (m[e._r.pixelId] || 0) + 1 }), {});
+  check(purchases.length === 2 && capiPer[PIXEL] === 1 && capiPer[EXTRA_PIXEL] === 1, 'CAPI Purchase enviado UNA vez a cada píxel (el principal y el otro)', JSON.stringify(capiPer));
+  const PX = purchases.find((e) => e._r.pixelId === EXTRA_PIXEL);
+  check(!!PX && PX._r.accessToken === 'FAKE_TOKEN_2' && PX.event_id === submissionId, 'CAPI Purchase al otro píxel: con su token y el mismo event_id', PX ? `token=${PX._r.accessToken} event_id=${PX.event_id}` : 'no salió');
+  if (PX) {
+    const ux = PX.user_data || {};
+    check(['ph', 'fn', 'ln', 'ct'].every((k) => Array.isArray(ux[k]) && ux[k][0] === EXPECTED[k]) && ux.fbp === FBP, 'CAPI Purchase al otro píxel: teléfono, nombre, ciudad y fbp', `ph=${!!ux.ph} fn=${!!ux.fn} ct=${!!ux.ct} fbp=${ux.fbp}`);
+  }
+  const leaked = JSON.stringify(b.api.map((a) => a.response)).includes('FAKE_TOKEN_2');
+  check(!leaked, 'El token del otro píxel nunca llega al navegador', leaked ? 'APARECIÓ en una respuesta de la API' : 'no aparece');
+  const P = purchases.find((e) => e._r.pixelId === PIXEL);
   if (P) {
     const r = P._r;
     check(r.proc === 'worker' && r.pixelId === PIXEL && r.accessToken === 'FAKE_TOKEN' && r.apiVersion === 'v21.0', 'CAPI Purchase: píxel, token y versión', `${r.proc} → /${r.apiVersion}/${r.pixelId}/events token=${r.accessToken}`);
     check(P.event_id === submissionId && browserPurchases[0]?.params.eid === submissionId, 'CAPI Purchase: event_id = eventID del píxel del navegador = submissionId', `servidor=${P.event_id} · navegador=${browserPurchases[0]?.params.eid ?? '—'}`);
-    check(browserPurchases.length === 1 && browserPurchases.every((bp) => bp.params.eid === P.event_id), 'Píxel del navegador: la compra sale UNA vez y con el mismo eventID', `${browserPurchases.length} compra(s) del navegador`);
+    check(browserPurchases.length >= 1 && browserPurchases.every((bp) => bp.params.eid === P.event_id), 'Píxel del navegador: la compra lleva el mismo eventID en cada píxel', `${browserPurchases.length} compra(s) del navegador`);
     check(Math.abs(P.event_time - Math.floor(Date.now() / 1000)) < 600, 'CAPI Purchase: event_time = hora del pedido', `event_time=${P.event_time}`);
     const bad = hashOk(P.user_data, ['ph', 'fn', 'ln', 'ct', 'st', 'country', 'external_id']);
     check(bad.length === 0, 'CAPI Purchase: user_data ph, fn, ln, ct, st, country, external_id en SHA-256',
@@ -466,7 +476,7 @@ async function main() {
   /* ── Meta: píxel del navegador ── */
   console.log('\n── Píxel de Meta (navegador, facebook.com/tr interceptado) ──');
   const perPixel = browserPurchases.reduce((m, p) => ({ ...m, [p.params.id]: (m[p.params.id] || 0) + 1 }), {});
-  check(browserPurchases.length >= 1 && Object.values(perPixel).every((n) => n === 1) && perPixel[PIXEL] === 1,
+  check(browserPurchases.length >= 1 && Object.values(perPixel).every((n) => n === 1) && perPixel[PIXEL] === 1 && perPixel[EXTRA_PIXEL] === 1,
     'Purchase del navegador enviado UNA vez por píxel (aunque Shopify también liste el píxel)', JSON.stringify(perPixel));
   const BP = browserPurchases[0];
   if (BP) {

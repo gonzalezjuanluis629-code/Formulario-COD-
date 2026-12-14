@@ -179,6 +179,15 @@ export const TrackingSettingsSchema = z.object({
   metaCapiToken: z.string().default(''),
   /** Test event code de Meta, para depurar en el Events Manager. */
   metaTestCode: z.string().default(''),
+  /**
+   * Otros píxeles de Meta que también reciben la compra por servidor (p. ej. el
+   * de la app «Facebook e Instagram» de Shopify), cada uno con su token. Llevan
+   * el mismo event_id que el navegador: cada píxel la cuenta una sola vez.
+   */
+  extraMetaPixels: z.array(z.object({
+    pixelId: z.string().default(''),
+    capiToken: z.string().default(''),
+  })).max(5).default([]),
   tiktokPixelId: z.string().default(''),
   tiktokToken: z.string().default(''),
   ga4MeasurementId: z.string().default(''),
@@ -807,6 +816,8 @@ export const SubmitResponseSchema = z.object({
     valueCents: z.number().int(),
     currency: z.string(),
     metaPixelId: z.string().nullable(),
+    /** Otros píxeles de Meta de la tienda (la compra del navegador también va a ellos). */
+    extraMetaPixelIds: z.array(z.string()).optional(),
     tiktokPixelId: z.string().nullable(),
     eventName: z.string(),
     /**
