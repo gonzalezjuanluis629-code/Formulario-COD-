@@ -439,6 +439,8 @@ async function main() {
     const r = P._r;
     check(r.proc === 'worker' && r.pixelId === PIXEL && r.accessToken === 'FAKE_TOKEN' && r.apiVersion === 'v21.0', 'CAPI Purchase: píxel, token y versión', `${r.proc} → /${r.apiVersion}/${r.pixelId}/events token=${r.accessToken}`);
     check(P.event_id === submissionId && browserPurchases[0]?.params.eid === submissionId, 'CAPI Purchase: event_id = eventID del píxel del navegador = submissionId', `servidor=${P.event_id} · navegador=${browserPurchases[0]?.params.eid ?? '—'}`);
+    check(browserPurchases.length === 1 && browserPurchases.every((bp) => bp.params.eid === P.event_id), 'Píxel del navegador: la compra sale UNA vez y con el mismo eventID', `${browserPurchases.length} compra(s) del navegador`);
+    check(Math.abs(P.event_time - Math.floor(Date.now() / 1000)) < 600, 'CAPI Purchase: event_time = hora del pedido', `event_time=${P.event_time}`);
     const bad = hashOk(P.user_data, ['ph', 'fn', 'ln', 'ct', 'st', 'country', 'external_id']);
     check(bad.length === 0, 'CAPI Purchase: user_data ph, fn, ln, ct, st, country, external_id en SHA-256',
       bad.length ? `no coinciden: ${bad.map((k) => `${k}=${JSON.stringify(P.user_data?.[k])} (esperado sha256 de ${({ ph: PHONE_DIGITS, external_id: PHONE_DIGITS, fn: 'jose', ln: 'perez', ct: plain(CITY), st: plain(PROVINCE_NAME), country: 'do' })[k]})`).join(' · ')}`

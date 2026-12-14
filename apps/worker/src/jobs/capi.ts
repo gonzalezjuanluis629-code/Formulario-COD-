@@ -30,11 +30,13 @@ export async function processCapiOutbox(prisma: PrismaClient, log: Logger): Prom
     });
     if (locked.count === 0) continue;
 
+    const payload = ev.payload as { submissionId: string; sent?: Channel[] };
+    const sent = new Set<Channel>(payload.sent ?? []);
     try {
-      await dispatch(prisma, log, (ev.payload as { submissionId: string }).submissionId);
+      await dispatch(prisma, log, payload.submissionId, sent);
       await prisma.outboxEvent.update({
         where: { id: ev.id },
-        data: { status: 'DONE', attempts: { increment: 1 } },
+        data: { status: 'DONE', attempts: { increment: 1 }, payload: { ...payload, sent: [...sent] } },
       });
     } catch (e) {
       const attempts = ev.attempts + 1;
@@ -46,6 +48,9 @@ export async function processCapiOutbox(prisma: PrismaClient, log: Logger): Prom
           attempts,
           nextRetryAt: new Date(Date.now() + backoff(attempts)),
           lastError: (e as Error).message.slice(0, 500),
+          // Lo que ya salió queda anotado: el reintento solo repite lo que falló
+          // (la compra nunca se le manda dos veces a Meta por un fallo de TikTok o GA4).
+          payload: { ...payload, sent: [...sent] },
         },
       });
       log[dead ? 'error' : 'warn']({ outboxId: ev.id }, `CAPI ${dead ? 'agotado' : 'reintento'}`);
@@ -53,7 +58,19 @@ export async function processCapiOutbox(prisma: PrismaClient, log: Logger): Prom
   }
 }
 
-async function dispatch(prisma: PrismaClient, log: Logger, submissionId: string): Promise<void> {
+type Channel = 'meta' | 'tiktok' | 'ga4';
+
+/**
+ * Hora del evento = cuando el cliente pidió (la misma del píxel del navegador),
+ * no cuando sale: un pedido que se creó tarde no queda con otra hora. Meta no
+ * acepta eventos de más de 7 días.
+ */
+export function purchaseEventTime(createdAt: Date, now = Date.now()): number {
+  const min = now - 7 * 24 * 3600_000 + 3600_000;
+  return Math.floor(Math.min(now, Math.max(createdAt.getTime(), min)) / 1000);
+}
+
+async function dispatch(prisma: PrismaClient, log: Logger, submissionId: string, sent: Set<Channel> = new Set()): Promise<void> {
   const sub = await prisma.submission.findUnique({
     where: { id: submissionId },
     include: { shop: true },
@@ -69,11 +86,12 @@ async function dispatch(prisma: PrismaClient, log: Logger, submissionId: string)
   const value = (totals.totalCents / 100).toFixed(2);
 
   const sends: Promise<unknown>[] = [];
+  const eventTime = purchaseEventTime(sub.createdAt);
 
   /* ── Meta CAPI ── */
   t.metaPixelId = String(t.metaPixelId ?? '').replace(/\D/g, '');
   t.metaCapiToken = String(t.metaCapiToken ?? '').trim();
-  if (t.metaPixelId && t.metaCapiToken) {
+  if (t.metaPixelId && t.metaCapiToken && !sent.has('meta')) {
     // Teléfono, nombre, apellido, ciudad, provincia, país y external_id cifrados
     // con SHA-256; IP, navegador, fbp y fbc sin cifrar (así los pide Meta).
     const userData = metaUserData(matchOf(pii), sha256, {
@@ -83,8 +101,8 @@ async function dispatch(prisma: PrismaClient, log: Logger, submissionId: string)
     const body: Record<string, unknown> = {
       data: [{
         event_name: t.purchaseEventName || 'Purchase',
-        event_time: Math.floor(Date.now() / 1000),
-        event_id: sub.id, // dedup con el píxel del navegador
+        event_time: eventTime,
+        event_id: sub.id, // dedup con el píxel del navegador (mismo eventID)
         action_source: 'website',
         ...(pii.meta?.url ? { event_source_url: pii.meta.url } : {}),
         user_data: userData,
@@ -98,13 +116,14 @@ async function dispatch(prisma: PrismaClient, log: Logger, submissionId: string)
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       }).then(async (r) => {
         if (!r.ok) throw new Error(`Meta ${r.status}: ${await r.text()}`);
-        log.info({ shop: sub.shop.domain }, 'Meta Purchase enviado (CAPI)');
+        sent.add('meta');
+        log.info({ shop: sub.shop.domain, eventId: sub.id }, 'Meta Purchase enviado (CAPI)');
       }),
     );
   }
 
   /* ── TikTok ── */
-  if (t.tiktokPixelId && t.tiktokToken) {
+  if (t.tiktokPixelId && t.tiktokToken && !sent.has('tiktok')) {
     sends.push(
       fetch('https://business-api.tiktok.com/open_api/v1.3/event/track/', {
         method: 'POST',
@@ -115,7 +134,7 @@ async function dispatch(prisma: PrismaClient, log: Logger, submissionId: string)
           data: [{
             event: 'CompletePayment',
             event_id: sub.id,
-            event_time: Math.floor(Date.now() / 1000),
+            event_time: eventTime,
             user: {
               email: pii.email ? sha256(pii.email) : undefined,
               phone: pii.phoneE164 ? sha256(pii.phoneE164) : undefined,
@@ -123,12 +142,15 @@ async function dispatch(prisma: PrismaClient, log: Logger, submissionId: string)
             properties: { currency: sub.shop.currency, value: Number(value) },
           }],
         }),
-      }).then(() => undefined),
+      }).then((r) => {
+        if (!r.ok) throw new Error(`TikTok ${r.status}`);
+        sent.add('tiktok');
+      }),
     );
   }
 
   /* ── GA4 ── */
-  if (t.ga4MeasurementId && t.ga4ApiSecret) {
+  if (t.ga4MeasurementId && t.ga4ApiSecret && !sent.has('ga4')) {
     sends.push(
       fetch(`https://www.google-analytics.com/mp/collect?measurement_id=${t.ga4MeasurementId}&api_secret=${t.ga4ApiSecret}`, {
         method: 'POST',
@@ -136,7 +158,10 @@ async function dispatch(prisma: PrismaClient, log: Logger, submissionId: string)
           client_id: sub.id,
           events: [{ name: 'purchase', params: { currency: sub.shop.currency, value: Number(value), transaction_id: sub.id } }],
         }),
-      }).then(() => undefined),
+      }).then((r) => {
+        if (!r.ok) throw new Error(`GA4 ${r.status}`);
+        sent.add('ga4');
+      }),
     );
   }
 
