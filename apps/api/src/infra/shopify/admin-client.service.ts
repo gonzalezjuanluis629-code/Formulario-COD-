@@ -37,15 +37,27 @@ export class AdminClientService {
   async graphql<T>(ctx: ShopContext, query: string, variables: Record<string, unknown> = {}): Promise<T> {
     const url = `https://${ctx.domain}/admin/api/${ctx.apiVersion}/graphql.json`;
 
+    // Una lectura que falla por la red (un corte de un segundo) se repite: si no,
+    // el cliente veía el formulario sin precio. Un cambio (mutation) no se repite
+    // a ciegas: la primera vez pudo haber llegado a Shopify.
+    const isRead = !/^\s*mutation\b/.test(query.replace(/^\s*(#[^\n]*\n\s*)*/, ''));
     for (let attempt = 0; attempt < 4; attempt++) {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Shopify-Access-Token': ctx.accessToken,
-        },
-        body: JSON.stringify({ query, variables }),
-      });
+      let res: Response;
+      try {
+        res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Shopify-Access-Token': ctx.accessToken,
+          },
+          body: JSON.stringify({ query, variables }),
+        });
+      } catch (err) {
+        if (!isRead || attempt === 3) throw err;
+        this.log.warn(`Shopify no respondió (${(err as Error).message}); reintentando`);
+        await sleep(300 * 2 ** attempt);
+        continue;
+      }
 
       if (res.status === 429) {
         const wait = Number(res.headers.get('Retry-After') ?? 2) * 1000;
