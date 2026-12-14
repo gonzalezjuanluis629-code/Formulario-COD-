@@ -165,6 +165,8 @@ export const AntifraudSettingsSchema = z.object({
   maxOrdersPerPhonePerDay: z.number().int().min(0).default(0),
   /** No aceptar pedidos de los teléfonos que están en la lista negra de la tienda en Figui. */
   blockFiguiBlacklist: z.boolean().default(false),
+  /** No aceptar pedidos de los clientes con baja probabilidad de entrega en Figui (la lista que compartieron otros e-commerce). */
+  blockFiguiLowDelivery: z.boolean().default(false),
   /** Cloudflare Turnstile (CAPTCHA invisible). Vacío = desactivado. */
   turnstileSiteKey: z.string().default(''),
   turnstileSecret: z.string().default(''),

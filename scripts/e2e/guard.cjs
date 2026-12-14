@@ -8,6 +8,10 @@
  *  · El widget usa la misma regla (validateField) que el servidor.
  *  · Lista negra de Figui: apagada, el número bloqueado SÍ pide; encendida, NO
  *    pide (y los demás sí). Un número mal escrito tampoco queda como contacto.
+ *  · Baja probabilidad de entrega (lista de Figui): igual, con su propio botón.
+ *    Cada intento bloqueado queda en «Pedidos» como Bloqueado con el motivo,
+ *    sin llegar a Shopify; el contacto queda marcado (Figui no lo trata como
+ *    abandonado) y la tienda puede crear el pedido igual.
  *
  *   E2E_TEST=guard bash scripts/e2e/run.sh
  */
@@ -24,6 +28,13 @@ const SEED = JSON.parse(fs.readFileSync(path.join(OUT, 'seed.json'), 'utf8'));
 const { PrismaClient } = require(path.join(ROOT, 'node_modules/@prisma/client'));
 const prisma = new PrismaClient();
 const contracts = require(path.join(ROOT, 'packages/contracts/dist/index.js'));
+/** Descifra la PII de un pedido (misma clave por tienda que la API: apps/admin/app/lib/crypto.server.ts). */
+function decryptForShop(shopId, blob) {
+  const key = Buffer.from(crypto.hkdfSync('sha256', Buffer.from(process.env.MASTER_ENCRYPTION_KEY, 'base64'), Buffer.from(shopId), Buffer.from('cod-shop-key'), 32));
+  const d = crypto.createDecipheriv('aes-256-gcm', key, blob.subarray(0, 12));
+  d.setAuthTag(blob.subarray(12, 28));
+  return Buffer.concat([d.update(blob.subarray(28)), d.final()]).toString('utf8');
+}
 const esbuild = require(path.join(ROOT, 'node_modules/.pnpm/node_modules/esbuild'));
 
 const results = [];
@@ -59,10 +70,10 @@ function order(phone, extra = {}) {
   };
 }
 
-async function setBlacklistToggle(on) {
+async function setBlacklistToggle(on, low = false) {
   const shop = await prisma.shop.findUnique({ where: { id: SEED.shopId } });
   const settings = { ...(shop.settings || {}) };
-  settings.antifraud = { ...(settings.antifraud || {}), blockFiguiBlacklist: on };
+  settings.antifraud = { ...(settings.antifraud || {}), blockFiguiBlacklist: on, blockFiguiLowDelivery: low };
   await prisma.shop.update({ where: { id: SEED.shopId }, data: { settings } });
   await sleep(61_000); // los ajustes de la tienda se guardan 1 minuto en memoria: el cambio se aplica en 1 minuto
 }
@@ -132,8 +143,26 @@ async function main() {
   check(r.status === 403, 'Encendido: tampoco escribiendo el número de otra forma (+1)', `${r.status}`);
   r = await post('submit', order('829 555 0402'));
   check(r.status === 201, 'Encendido: un cliente que NO está en la lista pide normal', `${r.status} ${r.json?.message ?? ''}`);
-  const blockedSubs = await prisma.submission.count({ where: { shopId: SEED.shopId, phoneHash: hash(blocked) } });
-  check(blockedSubs === 1, 'El pedido bloqueado no quedó guardado', `${blockedSubs} pedido(s) de ese número (el de cuando estaba apagado)`);
+  const subsOf = (h, where = {}) => prisma.submission.findMany({ where: { shopId: SEED.shopId, phoneHash: h, ...where } });
+  const realSubs = await subsOf(hash(blocked), { status: { not: 'REJECTED' } });
+  check(realSubs.length === 1, 'El pedido bloqueado no se hizo', `${realSubs.length} pedido(s) de ese número (el de cuando estaba apagado)`);
+  let blockedRows = await subsOf(hash(blocked), { status: 'REJECTED' });
+  check(blockedRows.length === 2 && blockedRows.every((x) => x.riskFlags.includes('FIGUI_BLACKLIST') && /lista negra/.test(x.lastError ?? '')),
+    'Cada intento queda en Pedidos como «Bloqueado: está en la lista negra»', `${blockedRows.length} intento(s)`);
+  await sleep(3000);
+  const notSent = await prisma.outboxEvent.count({ where: { shopId: SEED.shopId, type: 'ORDER_CREATE', payload: { path: ['submissionId'], equals: blockedRows[0]?.id ?? '-' } } });
+  check(notSent === 0 && blockedRows.every((x) => !x.shopifyOrderId), 'El intento bloqueado no se manda a Shopify');
+  // El mismo envío repetido (el cliente vuelve a tocar «Pedir»): sigue bloqueado y no se anota dos veces.
+  const again = order('829 555 0401', { qty: 4 });
+  await post('lead', { formId: SEED.formId, sessionId: again.idempotencyKey, phone: '829 555 0401', name: 'María' });
+  await sleep(500);
+  const r1 = await post('submit', again);
+  const r2 = await post('submit', again);
+  blockedRows = await subsOf(hash(blocked), { status: 'REJECTED' });
+  check(r1.status === 403 && r2.status === 403 && blockedRows.length === 3, 'Tocar «Pedir» dos veces: sigue bloqueado y queda un solo intento', `${r1.status}/${r2.status}, ${blockedRows.length} intentos`);
+  await sleep(500);
+  const lead = await prisma.lead.findUnique({ where: { sessionId: again.idempotencyKey } });
+  check(lead?.blockedAt && lead.blockedReason === 'FIGUI_BLACKLIST' && !lead.submittedAt, 'El contacto queda marcado como bloqueado (no como abandonado ni como enviado)', `${lead?.blockedReason}`);
   await setBlacklistToggle(false);
 
   console.log('\n── Figui le pasa la lista negra al formulario (figui-api/blacklist) ──');
@@ -169,7 +198,51 @@ async function main() {
   check(a.status === 200 && (await prisma.figuiBlockedPhone.count({ where: { shopId: SEED.shopId } })) === 0, 'Lista vacía: ya no queda nadie bloqueado');
   r = await post('submit', order('809 555 0502', { qty: 2 }));
   check(r.status === 201, 'Al salir de la lista negra, vuelve a poder pedir', `${r.status} ${r.json?.message ?? ''}`);
-  await setBlacklistToggle(false);
+
+  console.log('\n── Baja probabilidad de entrega (lista de Figui) ──');
+  const low = '+18095550601';
+  a = await call({ phones: ['+18095550699'], lowDelivery: ['809-555-0601', '+18095550602', 'basura'] }, tok);
+  const lowRows = await prisma.figuiLowDeliveryPhone.findMany({ where: { shopId: SEED.shopId } });
+  check(a.status === 200 && a.json?.lowDeliveryCount === 2 && lowRows.length === 2 && lowRows.some((x) => x.phoneHash === hash(low)),
+    'Figui pasa la lista de baja probabilidad (solo el hash, sin basura)', `${a.status} count=${a.json?.lowDeliveryCount} filas=${lowRows.length}`);
+  a = await call({ phones: ['+18095550699'] }, tok);
+  check(a.status === 200 && (await prisma.figuiLowDeliveryPhone.count({ where: { shopId: SEED.shopId } })) === 2, 'Si Figui solo manda la lista negra, la de baja probabilidad no se borra');
+  a = await call({ phones: [], lowDelivery: 'x' }, tok);
+  check(a.status === 400, 'Una lista de baja probabilidad mal formada se rechaza', `${a.status}`);
+  await setBlacklistToggle(true, false);
+  r = await post('submit', order('809 555 0601'));
+  check(r.status === 201, 'Solo la lista negra encendida: el de baja probabilidad SÍ puede pedir', `${r.status} ${r.json?.message ?? ''}`);
+  await setBlacklistToggle(false, true);
+  const lowOrder = order('809 555 0601', { qty: 2 });
+  r = await post('submit', lowOrder);
+  check(r.status === 403 && r.json?.message === 'No podemos procesar este pedido.', 'Encendido: el cliente con baja probabilidad de entrega NO puede pedir', `${r.status} ${r.json?.message ?? ''}`);
+  r = await post('submit', order('809 555 0699'));
+  check(r.status === 201, 'Solo baja probabilidad encendida: el de la lista negra SÍ puede pedir', `${r.status} ${r.json?.message ?? ''}`);
+  r = await post('submit', order('809 555 0603'));
+  check(r.status === 201, 'Encendido: un cliente que no está en la lista pide normal', `${r.status} ${r.json?.message ?? ''}`);
+  const lowBlocked = await subsOf(hash(low), { status: 'REJECTED' });
+  check(lowBlocked.length === 1 && lowBlocked[0].riskFlags.includes('FIGUI_LOW_DELIVERY') && lowBlocked[0].lastError === 'Cliente bloqueado por baja probabilidad de entrega (Figui).',
+    'Queda en Pedidos: «Cliente bloqueado por baja probabilidad de entrega»', lowBlocked[0]?.lastError);
+  const pii = lowBlocked[0] ? JSON.parse(decryptForShop(SEED.shopId, Buffer.from(lowBlocked[0].customerDataEnc))) : {};
+  check(pii.firstName === 'María' && pii.phoneE164 === low && lowBlocked[0].totals?.totalCents > 0 && lowBlocked[0].items?.length >= 1,
+    'El intento guarda nombre, teléfono, productos y total (para verlo en Pedidos)', `${pii.firstName} ${pii.phoneE164} ${lowBlocked[0]?.totals?.totalCents}`);
+  // La tienda decide crearlo igual (lo mismo que hace el botón «Crear el pedido igual»).
+  await prisma.$transaction([
+    prisma.submission.update({ where: { id: lowBlocked[0].id }, data: { status: 'PENDING', lastError: null } }),
+    prisma.outboxEvent.create({ data: { shopId: SEED.shopId, type: 'ORDER_CREATE', payload: { submissionId: lowBlocked[0].id } } }),
+  ]);
+  const until2 = Date.now() + 20_000;
+  let forced = null;
+  while (Date.now() < until2) {
+    forced = await prisma.submission.findUnique({ where: { id: lowBlocked[0].id } });
+    if (forced?.status === 'CONFIRMED') break;
+    await sleep(500);
+  }
+  check(forced?.status === 'CONFIRMED' && forced.shopifyOrderId, '«Crear el pedido igual»: el pedido llega a Shopify', `${forced?.status}`);
+  await call({ phones: [], lowDelivery: [] }, tok);
+  r = await post('submit', order('809 555 0601', { qty: 3 }));
+  check(r.status === 201, 'Al salir de la lista de baja probabilidad, vuelve a poder pedir', `${r.status} ${r.json?.message ?? ''}`);
+  await setBlacklistToggle(false, false);
 
   const failed = results.filter((x) => !x.ok);
   console.log(`\n${failed.length ? '\x1b[31m' : '\x1b[32m'}${results.length - failed.length}/${results.length} comprobaciones OK\x1b[0m`);

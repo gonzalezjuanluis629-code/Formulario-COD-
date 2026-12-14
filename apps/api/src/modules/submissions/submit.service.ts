@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { locateDO } from '../../infra/providers/geocoding/do-locate';
 import type { SubmitRequest, SubmitResponse, Field } from '@cod/contracts';
 import { ShopSettingsSchema, type ShopSettings, metaMatchKeys, metaPixelUserData, type MetaMatchKeys, isAcceptedPhone, PHONE_ERROR_MESSAGE } from '@cod/contracts';
@@ -10,7 +10,7 @@ import { RedisService } from '../../infra/redis/redis.service';
 import { CryptoService } from '../../shared/crypto/crypto.service';
 import type { ShopContext } from '../../infra/shopify/shop-context.service';
 import { QuoteService, orderLines, findExitGift } from '../quote/quote.service';
-import { AntifraudService } from '../antifraud/antifraud.service';
+import { AntifraudService, BLOCKED_MESSAGE } from '../antifraud/antifraud.service';
 import { AddonsService } from '../addons/addons.service';
 
 /**
@@ -104,13 +104,21 @@ export class SubmitService {
 
     /* 5 ─ Blocklist + duplicados + riesgo. */
     await this.antifraud.assertNotBlocked(ctx.shopId, { phoneHash, ipHash });
-    await this.antifraud.assertNotFiguiBlacklisted(ctx.shopId, phoneHash, settings.antifraud.blockFiguiBlacklist);
+    // Lista negra / baja probabilidad de entrega en Figui (si la tienda lo
+    // activó): el pedido NO se hace, pero el intento queda en «Pedidos» como
+    // «Bloqueado» con el motivo (por eso se siguen armando sus datos abajo).
+    const blocked = await this.antifraud.figuiBlockReason(ctx.shopId, phoneHash, {
+      blacklist: settings.antifraud.blockFiguiBlacklist,
+      lowDelivery: settings.antifraud.blockFiguiLowDelivery,
+    });
     const lines = orderLines(dto);
     const cartHash = this.crypto.hash(lines.map((l) => `${l.variantId}:${l.qty}`).sort().join('|'));
-    await this.antifraud.assertNotDuplicate(ctx.shopId, phoneHash, cartHash, dto.idempotencyKey);
-    await this.antifraud.assertUnderDailyLimit(
-      ctx.shopId, phoneHash, settings.antifraud.maxOrdersPerPhonePerDay,
-    );
+    if (!blocked) {
+      await this.antifraud.assertNotDuplicate(ctx.shopId, phoneHash, cartHash, dto.idempotencyKey);
+      await this.antifraud.assertUnderDailyLimit(
+        ctx.shopId, phoneHash, settings.antifraud.maxOrdersPerPhonePerDay,
+      );
+    }
 
     const risk = await this.antifraud.score({
       shopId: ctx.shopId,
@@ -189,6 +197,7 @@ export class SubmitService {
        El cliente ve su confirmación igual — no sabe que quedó en revisión. */
     const hold =
       settings.antifraud.holdHighRisk && risk.score >= settings.antifraud.riskThreshold;
+    if (blocked) risk.flags.push(blocked);
 
     let submission;
     try {
@@ -198,8 +207,11 @@ export class SubmitService {
           shopId: ctx.shopId,
           formId: dto.formId,
           formVersionId: dto.formVersionId,
-          idempotencyKey: dto.idempotencyKey,
-          status: hold ? 'HELD' : 'PENDING',
+          // Un intento bloqueado lleva otra clave: si el cliente vuelve a tocar
+          // «Pedir» no se repite, y si después lo desbloquean, su pedido entra normal.
+          idempotencyKey: blocked ? `blocked:${dto.idempotencyKey}` : dto.idempotencyKey,
+          status: blocked ? 'REJECTED' : hold ? 'HELD' : 'PENDING',
+          ...(blocked ? { lastError: blockedText(blocked) } : {}),
           customerDataEnc: this.crypto.encrypt(ctx.shopId, pii),
           phoneHash,
           emailHash: dto.fields.email ? this.crypto.hash(String(dto.fields.email)) : null,
@@ -229,8 +241,8 @@ export class SubmitService {
         },
       });
 
-      // Solo se encola si NO está retenido. Al aprobarlo, el admin crea el evento.
-      if (!hold) {
+      // Solo se encola si NO está retenido ni bloqueado. Al aprobarlo, el admin crea el evento.
+      if (!hold && !blocked) {
         await tx.outboxEvent.create({
           data: {
             shopId: ctx.shopId,
@@ -243,6 +255,8 @@ export class SubmitService {
       return s;
     });
     } catch (e) {
+      // Intento bloqueado repetido (el cliente volvió a tocar «Pedir»): ya quedó anotado.
+      if (blocked && (e as { code?: string }).code === 'P2002') throw new ForbiddenException(BLOCKED_MESSAGE);
       // El mismo envío llegó dos veces a la vez (reintento del navegador): es UN pedido.
       if ((e as { code?: string }).code === 'P2002') {
         const prev = await this.prisma.submission.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
@@ -254,6 +268,15 @@ export class SubmitService {
       throw e;
     }
 
+    if (blocked) {
+      this.log.warn(`Submission ${submission.id} BLOQUEADA (${blocked}) en ${ctx.domain}`);
+      // Pedido abandonado: Figui no le escribe como si hubiera dejado el pedido a medias.
+      void this.prisma.lead.updateMany({
+        where: { sessionId: dto.idempotencyKey, submittedAt: null },
+        data: { blockedAt: new Date(), blockedReason: blocked },
+      }).catch(() => undefined);
+      throw new ForbiddenException(BLOCKED_MESSAGE);
+    }
     this.log.log(
       `Submission ${submission.id} ${hold ? 'RETENIDA' : 'aceptada'} (riesgo ${risk.score})`,
     );
@@ -458,3 +481,10 @@ function giftItems(settings: ShopSettings, id: string | undefined): object[] {
 }
 
 const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
+
+/** Lo que se ve en «Pedidos» del formulario (el cliente no lo ve). */
+function blockedText(reason: string): string {
+  return reason === 'FIGUI_LOW_DELIVERY'
+    ? 'Cliente bloqueado por baja probabilidad de entrega (Figui).'
+    : 'Cliente bloqueado: está en la lista negra de Figui.';
+}

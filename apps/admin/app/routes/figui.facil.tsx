@@ -168,6 +168,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
     locMode: (LocationConfigSchema.parse((shop.settings as { location?: unknown } | null)?.location ?? {}).gpsEnabled ? 'map' : 'manual') as LocMode,
     // Lista negra de Figui: si está activo, esos clientes no pueden pedir.
     blockBlacklist: st.antifraud.blockFiguiBlacklist,
+    // Baja probabilidad de entrega (lista que compartieron otros e-commerce con Figui).
+    blockLowDelivery: st.antifraud.blockFiguiLowDelivery,
   };
 }
 
@@ -196,6 +198,7 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result> {
     after?: AfterOrder;
     locMode?: LocMode;
     blockBlacklist?: boolean;
+    blockLowDelivery?: boolean;
   };
   const form = await db.form.findFirst({ where: { shopId: shop.id, status: { not: 'ARCHIVED' } }, orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }] });
   if (!form) return { ok: false, message: 'No se encontró el formulario.' };
@@ -267,7 +270,7 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result> {
   ]);
 
   // 4) Envío y 6) después del pedido (ajustes de la tienda).
-  if (body.ship || body.after || body.locMode || typeof body.blockBlacklist === 'boolean') {
+  if (body.ship || body.after || body.locMode || typeof body.blockBlacklist === 'boolean' || typeof body.blockLowDelivery === 'boolean') {
     const fresh = await db.shop.findUniqueOrThrow({ where: { id: shop.id } });
     const st = ShopSettingsSchema.parse(fresh.settings ?? {});
     const next = { ...(fresh.settings as object) } as Record<string, unknown>;
@@ -292,8 +295,12 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result> {
       const loc = LocationConfigSchema.parse((fresh.settings as { location?: unknown } | null)?.location ?? {});
       next.location = { ...loc, gpsEnabled: body.locMode === 'map', manualEnabled: true };
     }
-    if (typeof body.blockBlacklist === 'boolean') {
-      next.antifraud = { ...st.antifraud, blockFiguiBlacklist: body.blockBlacklist };
+    if (typeof body.blockBlacklist === 'boolean' || typeof body.blockLowDelivery === 'boolean') {
+      next.antifraud = {
+        ...st.antifraud,
+        ...(typeof body.blockBlacklist === 'boolean' ? { blockFiguiBlacklist: body.blockBlacklist } : {}),
+        ...(typeof body.blockLowDelivery === 'boolean' ? { blockFiguiLowDelivery: body.blockLowDelivery } : {}),
+      };
     }
     const checked = ShopSettingsSchema.safeParse(next);
     if (!checked.success) return { ok: false, message: 'Algún ajuste no es válido. Revísalo.' };
@@ -400,6 +407,7 @@ export default function EditorFacil() {
   const [after, setAfter] = useState<AfterOrder>(data.after);
   const [locMode, setLocMode] = useState<LocMode>(data.locMode);
   const [blockBlacklist, setBlockBlacklist] = useState<boolean>(data.blockBlacklist);
+  const [blockLowDelivery, setBlockLowDelivery] = useState<boolean>(data.blockLowDelivery);
   const upShip = (p: Partial<ShipDraft>) => { setShip((x) => ({ ...x, ...p })); setDirty(true); };
   const upAfter = (p: Partial<AfterOrder>) => { setAfter((x) => ({ ...x, ...p })); setDirty(true); };
   const upCoupon = (i: number, p: Partial<Coupon>) => { setCoupons((l) => l.map((c, j) => (j === i ? { ...c, ...p } : c))); setDirty(true); };
@@ -460,7 +468,7 @@ export default function EditorFacil() {
   };
 
   const save = () => fetcher.submit(
-    { data: JSON.stringify({ fields, tokens: tok, where, products, ship, coupons, after, locMode, blockBlacklist }) },
+    { data: JSON.stringify({ fields, tokens: tok, where, products, ship, coupons, after, locMode, blockBlacklist, blockLowDelivery }) },
     { method: 'post' },
   );
 
@@ -891,7 +899,12 @@ export default function EditorFacil() {
               <input type="checkbox" checked={blockBlacklist} onChange={(e) => { setBlockBlacklist(e.target.checked); touch(); }} />
               <Ic s={blockBlacklist ? ShieldCheckMarkIcon : ShieldNoneIcon} size={16} />{blockBlacklist ? 'Los clientes de la lista negra NO pueden pedir' : 'Los clientes de la lista negra pueden pedir'}
             </label>
-            <p className="ef-hint">Si lo activas, cuando alguien que está en la lista negra de tu tienda en Figui intente pedir, el pedido no se hace. La lista se pasa sola de Figui al formulario cada pocos minutos.</p>
+            <p className="ef-hint">Si lo activas, cuando alguien que está en la lista negra de tu tienda en Figui intente pedir, el pedido no se hace y queda en Pedidos → Bloqueados. La lista se pasa sola de Figui al formulario cada pocos minutos.</p>
+            <label className={`ef-pill big${blockLowDelivery ? ' on' : ''}`}>
+              <input type="checkbox" checked={blockLowDelivery} onChange={(e) => { setBlockLowDelivery(e.target.checked); touch(); }} />
+              <Ic s={blockLowDelivery ? ShieldCheckMarkIcon : ShieldNoneIcon} size={16} />{blockLowDelivery ? 'Los clientes con baja probabilidad de entrega NO pueden pedir' : 'Los clientes con baja probabilidad de entrega pueden pedir'}
+            </label>
+            <p className="ef-hint">Son los clientes que en Figui salen con «Baja probabilidad de entrega» porque están en la lista de clientes que no reciben que otros e-commerce compartieron con Figui. Cada intento bloqueado queda en Pedidos → Bloqueados con el motivo, y desde ahí puedes crear el pedido igual.</p>
           </section>
 
                   </div>

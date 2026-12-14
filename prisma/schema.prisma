@@ -59,6 +59,7 @@ model Shop {
   exitEvents    ExitEvent[]
   leads         Lead[]
   figuiBlocked  FiguiBlockedPhone[]
+  figuiLowDelivery FiguiLowDeliveryPhone[]
 
   @@index([shopifyAppId])
 }
@@ -528,6 +529,10 @@ model Lead {
   currency    String?
   /// El cliente sí envió el pedido en esta visita.
   submittedAt DateTime?
+  /// El pedido no se hizo porque el cliente está bloqueado (lista negra o baja
+  /// probabilidad de entrega en Figui): Figui no lo trata como abandonado.
+  blockedAt     DateTime?
+  blockedReason String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -539,6 +544,19 @@ model Lead {
 /// cada vez que cambia. Si la tienda activa «No permitir pedidos de la lista
 /// negra», el formulario rechaza los pedidos de estos números.
 model FiguiBlockedPhone {
+  shopId    String
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  phoneHash String // HMAC + pepper del E.164, igual que Submission.phoneHash
+  createdAt DateTime @default(now())
+
+  @@id([shopId, phoneHash])
+}
+
+/// Clientes con baja probabilidad de entrega según Figui (la lista que otros
+/// e-commerce compartieron con Figui; solo el hash del teléfono). Si la tienda
+/// activa «No permitir pedidos de clientes con baja probabilidad de entrega»,
+/// el formulario no acepta sus pedidos.
+model FiguiLowDeliveryPhone {
   shopId    String
   shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
   phoneHash String // HMAC + pepper del E.164, igual que Submission.phoneHash

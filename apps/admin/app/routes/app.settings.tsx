@@ -199,7 +199,14 @@ export default function Settings() {
                   label="No permitir pedidos de clientes en la lista negra de Figui"
                   checked={s.antifraud.blockFiguiBlacklist}
                   onChange={(v) => setS({ ...s, antifraud: { ...s.antifraud, blockFiguiBlacklist: v } })}
-                  helpText="Si el teléfono del cliente está en la lista negra de tu tienda en Figui, el pedido no se hace. La lista se actualiza sola desde Figui cada pocos minutos."
+                  helpText="Si el teléfono del cliente está en la lista negra de tu tienda en Figui, el pedido no se hace y queda en Pedidos → Bloqueados. La lista se actualiza sola desde Figui cada pocos minutos."
+                />
+
+                <Checkbox
+                  label="No permitir pedidos de clientes con baja probabilidad de entrega"
+                  checked={s.antifraud.blockFiguiLowDelivery}
+                  onChange={(v) => setS({ ...s, antifraud: { ...s.antifraud, blockFiguiLowDelivery: v } })}
+                  helpText="Clientes que en Figui salen con «Baja probabilidad de entrega» por estar en la lista de clientes que no reciben que otros e-commerce compartieron con Figui. El pedido no se hace y queda en Pedidos → Bloqueados, donde puedes crearlo igual."
                 />
 
                 <Checkbox

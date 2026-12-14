@@ -33,7 +33,10 @@ export async function action({ request }: ActionFunctionArgs) {
         id: r.id, sessionId: r.sessionId, formId: r.formId,
         name: d.name || null, phone: d.phone, province: d.province || null, city: d.city || null, address: d.address || null,
         product: r.product, variantId: r.variantId, qty: r.qty, totalCents: r.totalCents, currency: r.currency,
-        submittedAt: r.submittedAt?.toISOString() ?? null, createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(),
+        submittedAt: r.submittedAt?.toISOString() ?? null,
+        // El formulario no lo dejó pedir (lista negra / baja probabilidad de entrega): no es un abandonado.
+        blockedAt: r.blockedAt?.toISOString() ?? null, blockedReason: r.blockedReason ?? null,
+        createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(),
       }];
     });
     return { leads, next: rows.length ? rows[rows.length - 1].updatedAt.toISOString() : raw ?? null };

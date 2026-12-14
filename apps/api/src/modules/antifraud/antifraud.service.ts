@@ -13,6 +13,12 @@ const CENTROIDS: Record<string, [number, number]> = {
   'DO-20': [19.206, -69.336],
 };
 
+/** Motivo del bloqueo (va en Submission.riskFlags y en Lead.blockedReason). */
+export type FiguiBlockReason = 'FIGUI_BLACKLIST' | 'FIGUI_LOW_DELIVERY';
+export const FIGUI_BLOCK_FLAGS: FiguiBlockReason[] = ['FIGUI_BLACKLIST', 'FIGUI_LOW_DELIVERY'];
+/** Lo que ve el cliente (no se le dice el motivo). */
+export const BLOCKED_MESSAGE = 'No podemos procesar este pedido.';
+
 export interface RiskInput {
   shopId: string;
   phoneHash: string;
@@ -38,13 +44,21 @@ export class AntifraudService {
   }
 
   /**
-   * Lista negra de Figui (si la tienda la activó): el teléfono está en la
-   * lista que Figui le pasó al formulario. Mismo mensaje que el bloqueo normal.
+   * Bloqueos que vienen de Figui (cada uno solo si la tienda lo activó):
+   * el teléfono está en la lista negra de la tienda en Figui, o es un cliente
+   * con baja probabilidad de entrega. Devuelve el motivo, o null si puede pedir.
    */
-  async assertNotFiguiBlacklisted(shopId: string, phoneHash: string, enabled: boolean) {
-    if (!enabled) return;
-    const hit = await this.prisma.figuiBlockedPhone.findUnique({ where: { shopId_phoneHash: { shopId, phoneHash } }, select: { shopId: true } });
-    if (hit) throw new ForbiddenException('No podemos procesar este pedido.');
+  async figuiBlockReason(
+    shopId: string, phoneHash: string, opts: { blacklist: boolean; lowDelivery: boolean },
+  ): Promise<FiguiBlockReason | null> {
+    const where = { shopId_phoneHash: { shopId, phoneHash } };
+    const [black, low] = await Promise.all([
+      opts.blacklist ? this.prisma.figuiBlockedPhone.findUnique({ where, select: { shopId: true } }) : null,
+      opts.lowDelivery ? this.prisma.figuiLowDeliveryPhone.findUnique({ where, select: { shopId: true } }) : null,
+    ]);
+    if (black) return 'FIGUI_BLACKLIST';
+    if (low) return 'FIGUI_LOW_DELIVERY';
+    return null;
   }
 
   /** Mismo teléfono + mismo carrito en 10 minutos = doble envío, no dos pedidos. */

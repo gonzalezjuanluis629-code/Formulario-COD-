@@ -4436,6 +4436,8 @@ const AntifraudSettingsSchema = objectType({
   maxOrdersPerPhonePerDay: numberType().int().min(0).default(0),
   /** No aceptar pedidos de los teléfonos que están en la lista negra de la tienda en Figui. */
   blockFiguiBlacklist: booleanType().default(false),
+  /** No aceptar pedidos de los clientes con baja probabilidad de entrega en Figui (la lista que compartieron otros e-commerce). */
+  blockFiguiLowDelivery: booleanType().default(false),
   /** Cloudflare Turnstile (CAPTCHA invisible). Vacío = desactivado. */
   turnstileSiteKey: stringType().default(""),
   turnstileSecret: stringType().default("")
@@ -5693,7 +5695,7 @@ function renderForm(root, config, state, handlers) {
   if (!below.childElementCount) below.remove();
   if (!top.childElementCount) top.remove();
   if (config.addons.length) {
-    void import("./addons-3qlxa1-1.js").then(({ renderAddons }) => {
+    void import("./addons-BSiPyXL-.js").then(({ renderAddons }) => {
       renderAddons(root.querySelector(".cod-addons-slot"), config, state, () => update(root, state));
     });
   }
@@ -5722,7 +5724,7 @@ function renderForm(root, config, state, handlers) {
     closed = state.closedAddons.size;
     const slot = root.querySelector(".cod-addons-slot");
     if (!slot || !config.addons.length) return;
-    void import("./addons-3qlxa1-1.js").then(({ renderAddons }) => {
+    void import("./addons-BSiPyXL-.js").then(({ renderAddons }) => {
       slot.innerHTML = "";
       renderAddons(slot, config, state, () => update(root, state));
     });
@@ -6055,7 +6057,7 @@ function repaintOffers(root, state) {
   }
   const addonsSlot = root.querySelector(".cod-addons-slot");
   if (addonsSlot && config.addons.length) {
-    void import("./addons-3qlxa1-1.js").then(({ renderAddons }) => {
+    void import("./addons-BSiPyXL-.js").then(({ renderAddons }) => {
       addonsSlot.innerHTML = "";
       renderAddons(addonsSlot, config, state, () => update(root, state));
     });
@@ -6538,7 +6540,7 @@ async function mount(opts) {
   root.className = "cod-root";
   shadow.appendChild(root);
   root.innerHTML = `<div class="cod-skeleton"><span></span><span></span><span></span></div>`;
-  if (host.dataset.mode !== "embedded") void import("./trigger-2ROr3Wmz.js").catch(() => void 0);
+  if (host.dataset.mode !== "embedded") void import("./trigger-B4mrXsFK.js").catch(() => void 0);
   let config;
   try {
     config = await api.config(opts.productId, opts.variantId);
@@ -6606,7 +6608,7 @@ ${config.tokens.customCss}`;
   };
   const mode = isCart ? "popup" : host.dataset.mode === "popup" || host.dataset.mode === "embedded" ? host.dataset.mode : config.displayMode === "POPUP" ? "popup" : "embedded";
   if (mode === "popup") {
-    const { renderTrigger } = await import("./trigger-2ROr3Wmz.js");
+    const { renderTrigger } = await import("./trigger-B4mrXsFK.js");
     root.innerHTML = "";
     root.classList.add("cod-root-trigger");
     const floating = host.dataset.floating === "true";
@@ -6650,7 +6652,7 @@ function preloadParts(config) {
   if (preloaded) return;
   preloaded = true;
   const go = () => {
-    if (config.addons.length) void import("./addons-3qlxa1-1.js").catch(() => void 0);
+    if (config.addons.length) void import("./addons-BSiPyXL-.js").catch(() => void 0);
     if (config.fields.some((f) => f.type === "location")) {
       void import("./map-BOUckXBW.js").catch(() => void 0);
       try {
@@ -6972,7 +6974,7 @@ ${config.tokens.customCss}`;
     layer.className = "cod-root cod-exit-layer";
     layer.hidden = true;
     body.insertBefore(layer, formRoot);
-    void import("./exit-DUjLmFbq.js").then(({ createExitFlow }) => {
+    void import("./exit-DuP5Y9XR.js").then(({ createExitFlow }) => {
       if (closed) return;
       exitFlow = createExitFlow({
         cfg: exitCfg,

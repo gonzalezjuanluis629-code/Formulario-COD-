@@ -15,7 +15,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
     db.submission.count({
       where: { shopId: shop.id, status: 'CONFIRMED', createdAt: { gte: since }, latitude: { not: null } },
     }),
-    db.submission.count({ where: { shopId: shop.id, createdAt: { gte: since } } }),
+    // Los intentos bloqueados por la protección de pedidos no cuentan como envíos.
+    db.submission.count({ where: { shopId: shop.id, createdAt: { gte: since }, NOT: { status: 'REJECTED', riskFlags: { hasSome: ['FIGUI_BLACKLIST', 'FIGUI_LOW_DELIVERY'] } } } }),
   ]);
 
   return { forms, confirmed, failed, withGps, total, currency: shop.currency };
