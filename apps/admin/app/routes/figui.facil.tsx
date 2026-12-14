@@ -24,6 +24,7 @@ import {
   PersonIcon, PhoneIcon, EmailIcon, HomeIcon, LocationIcon, NoteIcon, CheckboxIcon, ListBulletedIcon,
   ChevronUpIcon, DragHandleIcon, DeleteIcon, XIcon, PlusIcon, CheckIcon, ViewIcon, HideIcon, ProductIcon,
   DeliveryIcon, CashDollarIcon, DiscountCodeIcon, CheckCircleIcon, PageIcon, ChatIcon, SaveIcon, ColorIcon, AdjustIcon, ButtonIcon,
+  ShieldCheckMarkIcon, ShieldNoneIcon,
 } from '@shopify/polaris-icons';
 
 type Ico = typeof PersonIcon;
@@ -165,6 +166,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
     shipping: { defaultShippingCents: st.defaultShippingCents, freeShippingOverCents: st.freeShippingOverCents, codFeeCents: st.codFeeCents },
     // Dirección: con «Usar mi ubicación» en el mapa, o solo escribirla.
     locMode: (LocationConfigSchema.parse((shop.settings as { location?: unknown } | null)?.location ?? {}).gpsEnabled ? 'map' : 'manual') as LocMode,
+    // Lista negra de Figui: si está activo, esos clientes no pueden pedir.
+    blockBlacklist: st.antifraud.blockFiguiBlacklist,
   };
 }
 
@@ -192,6 +195,7 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result> {
     coupons?: Coupon[];
     after?: AfterOrder;
     locMode?: LocMode;
+    blockBlacklist?: boolean;
   };
   const form = await db.form.findFirst({ where: { shopId: shop.id, status: { not: 'ARCHIVED' } }, orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }] });
   if (!form) return { ok: false, message: 'No se encontró el formulario.' };
@@ -263,7 +267,7 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result> {
   ]);
 
   // 4) Envío y 6) después del pedido (ajustes de la tienda).
-  if (body.ship || body.after || body.locMode) {
+  if (body.ship || body.after || body.locMode || typeof body.blockBlacklist === 'boolean') {
     const fresh = await db.shop.findUniqueOrThrow({ where: { id: shop.id } });
     const st = ShopSettingsSchema.parse(fresh.settings ?? {});
     const next = { ...(fresh.settings as object) } as Record<string, unknown>;
@@ -287,6 +291,9 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result> {
       // «Solo escribirla»: sin el botón del mapa (escribir la dirección siempre queda).
       const loc = LocationConfigSchema.parse((fresh.settings as { location?: unknown } | null)?.location ?? {});
       next.location = { ...loc, gpsEnabled: body.locMode === 'map', manualEnabled: true };
+    }
+    if (typeof body.blockBlacklist === 'boolean') {
+      next.antifraud = { ...st.antifraud, blockFiguiBlacklist: body.blockBlacklist };
     }
     const checked = ShopSettingsSchema.safeParse(next);
     if (!checked.success) return { ok: false, message: 'Algún ajuste no es válido. Revísalo.' };
@@ -392,6 +399,7 @@ export default function EditorFacil() {
   const [coupons, setCoupons] = useState<Coupon[]>(data.coupons);
   const [after, setAfter] = useState<AfterOrder>(data.after);
   const [locMode, setLocMode] = useState<LocMode>(data.locMode);
+  const [blockBlacklist, setBlockBlacklist] = useState<boolean>(data.blockBlacklist);
   const upShip = (p: Partial<ShipDraft>) => { setShip((x) => ({ ...x, ...p })); setDirty(true); };
   const upAfter = (p: Partial<AfterOrder>) => { setAfter((x) => ({ ...x, ...p })); setDirty(true); };
   const upCoupon = (i: number, p: Partial<Coupon>) => { setCoupons((l) => l.map((c, j) => (j === i ? { ...c, ...p } : c))); setDirty(true); };
@@ -452,7 +460,7 @@ export default function EditorFacil() {
   };
 
   const save = () => fetcher.submit(
-    { data: JSON.stringify({ fields, tokens: tok, where, products, ship, coupons, after, locMode }) },
+    { data: JSON.stringify({ fields, tokens: tok, where, products, ship, coupons, after, locMode, blockBlacklist }) },
     { method: 'post' },
   );
 
@@ -874,6 +882,16 @@ export default function EditorFacil() {
                 </label>
               </>
             )}
+          </section>
+
+          {/* 8 ─ Protección */}
+          <section className="ef-card">
+            <h2><span className="ef-n">8</span> Protección de pedidos</h2>
+            <label className={`ef-pill big${blockBlacklist ? ' on' : ''}`}>
+              <input type="checkbox" checked={blockBlacklist} onChange={(e) => { setBlockBlacklist(e.target.checked); touch(); }} />
+              <Ic s={blockBlacklist ? ShieldCheckMarkIcon : ShieldNoneIcon} size={16} />{blockBlacklist ? 'Los clientes de la lista negra NO pueden pedir' : 'Los clientes de la lista negra pueden pedir'}
+            </label>
+            <p className="ef-hint">Si lo activas, cuando alguien que está en la lista negra de tu tienda en Figui intente pedir, el pedido no se hace. La lista se pasa sola de Figui al formulario cada pocos minutos.</p>
           </section>
 
                   </div>

@@ -37,6 +37,16 @@ export class AntifraudService {
     if (hit) throw new ForbiddenException('No podemos procesar este pedido.');
   }
 
+  /**
+   * Lista negra de Figui (si la tienda la activó): el teléfono está en la
+   * lista que Figui le pasó al formulario. Mismo mensaje que el bloqueo normal.
+   */
+  async assertNotFiguiBlacklisted(shopId: string, phoneHash: string, enabled: boolean) {
+    if (!enabled) return;
+    const hit = await this.prisma.figuiBlockedPhone.findUnique({ where: { shopId_phoneHash: { shopId, phoneHash } }, select: { shopId: true } });
+    if (hit) throw new ForbiddenException('No podemos procesar este pedido.');
+  }
+
   /** Mismo teléfono + mismo carrito en 10 minutos = doble envío, no dos pedidos. */
   async assertNotDuplicate(shopId: string, phoneHash: string, cartHash: string, sendKey = '') {
     const key = this.redis.key(shopId, 'dedup', phoneHash, cartHash);

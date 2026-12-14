@@ -1,7 +1,7 @@
 import { Body, Controller, Logger, Post, Req, UseGuards } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import type { Request } from 'express';
-import { LeadRequestSchema, TrackingSettingsSchema, metaMatchKeys, metaUserData, type LeadRequest } from '@cod/contracts';
+import { LeadRequestSchema, TrackingSettingsSchema, metaMatchKeys, metaUserData, isAcceptedPhone, type LeadRequest } from '@cod/contracts';
 import { getCountryProfile } from '@cod/geo';
 import { AppProxyGuard } from '../../shared/guards/app-proxy.guard';
 import { ZodPipe } from '../../shared/zod.pipe';
@@ -31,7 +31,8 @@ export class LeadController {
   @Post()
   async record(@Shop() ctx: ShopContext, @Req() req: Request, @Body(new ZodPipe(LeadRequestSchema)) lead: LeadRequest) {
     const phone = getCountryProfile(ctx.countryCode).phone.normalize(lead.phone);
-    if (!phone) return { ok: true };
+    // Un número mal escrito no se guarda: Figui no podría escribirle.
+    if (!phone || !isAcceptedPhone(phone)) return { ok: true };
     // Anti-abuso: la clave del formulario es pública; nadie llena la tabla con números ajenos.
     const ipHash = this.crypto.hash(clientIp(req));
     if (!(await this.redis.allow(this.redis.key(ctx.shopId, 'lead-ip', ipHash), 20, 3600))) return { ok: true };

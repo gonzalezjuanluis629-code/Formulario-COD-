@@ -344,7 +344,7 @@ async function main() {
   if (b.flowError) check(false, 'El cliente completó el formulario sin tropiezos', b.flowError.split('\n')[0]);
   check(b.confirmation && /pedido/i.test(b.confirmation.title || ''), 'Se muestra la confirmación del pedido', b.confirmation ? `«${b.confirmation.title}» ${b.confirmation.message ? `/ «${b.confirmation.message}»` : ''}` : 'no apareció .cod-done');
   check(b.screenshot && fs.existsSync(b.screenshot), 'Captura de la confirmación guardada', b.screenshot || '');
-  check(/no válido/i.test(b.invalidPhoneError || ''), `El widget rechaza «${INVALID_PHONE}» (la central no puede empezar por 1)`, b.invalidPhoneError || 'sin aviso');
+  check(/Revisa tu número/i.test(b.invalidPhoneError || ''), `El widget rechaza «${INVALID_PHONE}» (la central no puede empezar por 1) y dice qué escribir`, b.invalidPhoneError || 'sin aviso');
   check(b.pageErrors.length === 0, 'Sin errores de JavaScript en la página', b.pageErrors.length ? b.pageErrors.map((e) => e.split('\n')[0]).join(' | ') : '0 errores');
   // Errores que provoca el propio E2E al bloquear hosts externos (p. ej. las pasarelas del
   // píxel de Meta) o al no servir el registro de errores de fbevents: no son del widget.

@@ -163,6 +163,8 @@ export const AntifraudSettingsSchema = z.object({
   riskThreshold: z.number().int().min(0).max(100).default(50),
   /** Máximo de pedidos por teléfono en 24 h (0 = sin límite). */
   maxOrdersPerPhonePerDay: z.number().int().min(0).default(0),
+  /** No aceptar pedidos de los teléfonos que están en la lista negra de la tienda en Figui. */
+  blockFiguiBlacklist: z.boolean().default(false),
   /** Cloudflare Turnstile (CAPTCHA invisible). Vacío = desactivado. */
   turnstileSiteKey: z.string().default(''),
   turnstileSecret: z.string().default(''),
@@ -851,3 +853,4 @@ export type ReverseGeocodeResponse = z.infer<typeof ReverseGeocodeResponseSchema
 export * from './icons';
 
 export * from './metaMatch';
+export * from './phone';

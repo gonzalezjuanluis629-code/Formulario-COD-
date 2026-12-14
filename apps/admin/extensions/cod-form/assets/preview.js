@@ -1,7 +1,7 @@
 import { fillHelpMessage, helpBannerHtml, helpWhatsappUrl } from "./help-D3iFXhKm.js";
-import { renderExitSurvey, renderExitThanks, renderExitGifts } from "./exit-wjwNm1Fh.js";
-import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-Cs5TFKyE.js";
-import { renderTrigger } from "./trigger-BmsMmJfg.js";
+import { renderExitSurvey, renderExitThanks, renderExitGifts } from "./exit-DUjLmFbq.js";
+import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-nbr0YYkY.js";
+import { renderTrigger } from "./trigger-2ROr3Wmz.js";
 let lastFocus = null;
 let lastSelected = null;
 let lastFormKey = "";
@@ -162,6 +162,7 @@ function buildForm(root, fields, tokens, opts) {
         holdHighRisk: false,
         riskThreshold: 50,
         maxOrdersPerPhonePerDay: 0,
+        blockFiguiBlacklist: false,
         turnstileSiteKey: "",
         turnstileSecret: ""
       },

@@ -196,6 +196,13 @@ export default function Settings() {
                 <Text as="h2" variant="headingMd">Anti-fraude</Text>
 
                 <Checkbox
+                  label="No permitir pedidos de clientes en la lista negra de Figui"
+                  checked={s.antifraud.blockFiguiBlacklist}
+                  onChange={(v) => setS({ ...s, antifraud: { ...s.antifraud, blockFiguiBlacklist: v } })}
+                  helpText="Si el teléfono del cliente está en la lista negra de tu tienda en Figui, el pedido no se hace. La lista se actualiza sola desde Figui cada pocos minutos."
+                />
+
+                <Checkbox
                   label="Retener pedidos de riesgo alto para revisión manual"
                   checked={s.antifraud.holdHighRisk}
                   onChange={(v) => setS({ ...s, antifraud: { ...s.antifraud, holdHighRisk: v } })}

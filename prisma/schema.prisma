@@ -58,6 +58,7 @@ model Shop {
   analytics     AnalyticsDaily[]
   exitEvents    ExitEvent[]
   leads         Lead[]
+  figuiBlocked  FiguiBlockedPhone[]
 
   @@index([shopifyAppId])
 }
@@ -532,4 +533,16 @@ model Lead {
 
   @@index([shopId, updatedAt])
   @@index([createdAt])
+}
+
+/// Lista negra de la tienda en Figui (solo teléfonos, con hash): Figui la manda
+/// cada vez que cambia. Si la tienda activa «No permitir pedidos de la lista
+/// negra», el formulario rechaza los pedidos de estos números.
+model FiguiBlockedPhone {
+  shopId    String
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  phoneHash String // HMAC + pepper del E.164, igual que Submission.phoneHash
+  createdAt DateTime @default(now())
+
+  @@id([shopId, phoneHash])
 }

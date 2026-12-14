@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
 import { locateDO } from '../../infra/providers/geocoding/do-locate';
 import type { SubmitRequest, SubmitResponse, Field } from '@cod/contracts';
-import { ShopSettingsSchema, type ShopSettings, metaMatchKeys, metaPixelUserData, type MetaMatchKeys } from '@cod/contracts';
+import { ShopSettingsSchema, type ShopSettings, metaMatchKeys, metaPixelUserData, type MetaMatchKeys, isAcceptedPhone, PHONE_ERROR_MESSAGE } from '@cod/contracts';
 import { createHash } from 'node:crypto';
 import { getCountryProfile, type NormalizedAddress } from '@cod/geo';
 import { PrismaService } from '../../infra/prisma/prisma.service';
@@ -92,15 +92,19 @@ export class SubmitService {
 
     /* 4 ─ Teléfono a E.164. Shopify no acepta otro formato. */
     const rawPhone = String(dto.fields.phone ?? '');
+    // Solo números de República Dominicana o de Estados Unidos (un número mal
+    // escrito no se convierte en un pedido que nadie puede confirmar).
     const phoneE164 = profile.phone.normalize(rawPhone);
-    if (!phoneE164) {
-      this.log.warn(`Teléfono no válido (${rawPhone.replace(/\D/g, '').length} dígitos) en ${ctx.domain}`);
-      throw new BadRequestException('Número de teléfono no válido');
+    if (!phoneE164 || !isAcceptedPhone(phoneE164)) {
+      const d = rawPhone.replace(/\D/g, '');
+      this.log.warn(`Teléfono no aceptado (${d.length} dígitos, empieza ${d.replace(/^1(?=\d{10}$)/, '').slice(0, 3) || '—'}) en ${ctx.domain}`);
+      throw new BadRequestException(PHONE_ERROR_MESSAGE);
     }
     const phoneHash = this.crypto.hash(phoneE164);
 
     /* 5 ─ Blocklist + duplicados + riesgo. */
     await this.antifraud.assertNotBlocked(ctx.shopId, { phoneHash, ipHash });
+    await this.antifraud.assertNotFiguiBlacklisted(ctx.shopId, phoneHash, settings.antifraud.blockFiguiBlacklist);
     const lines = orderLines(dto);
     const cartHash = this.crypto.hash(lines.map((l) => `${l.variantId}:${l.qty}`).sort().join('|'));
     await this.antifraud.assertNotDuplicate(ctx.shopId, phoneHash, cartHash, dto.idempotencyKey);
