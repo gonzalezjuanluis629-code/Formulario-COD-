@@ -110,6 +110,8 @@ export class SubmitService {
     const blocked = await this.antifraud.figuiBlockReason(ctx.shopId, phoneHash, {
       blacklist: settings.antifraud.blockFiguiBlacklist,
       lowDelivery: settings.antifraud.blockFiguiLowDelivery,
+      mediumDelivery: settings.antifraud.blockFiguiMediumDelivery,
+      fewHistory: settings.antifraud.blockFiguiFewHistory,
     });
     const lines = orderLines(dto);
     const cartHash = this.crypto.hash(lines.map((l) => `${l.variantId}:${l.qty}`).sort().join('|'));
@@ -484,7 +486,8 @@ const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
 
 /** Lo que se ve en «Pedidos» del formulario (el cliente no lo ve). */
 function blockedText(reason: string): string {
-  return reason === 'FIGUI_LOW_DELIVERY'
-    ? 'Cliente bloqueado por baja probabilidad de entrega (Figui).'
-    : 'Cliente bloqueado: está en la lista negra de Figui.';
+  if (reason === 'FIGUI_LOW_DELIVERY') return 'Cliente bloqueado por baja probabilidad de entrega (Figui).';
+  if (reason === 'FIGUI_MEDIUM_DELIVERY') return 'Cliente bloqueado por probabilidad de entrega media (Figui).';
+  if (reason === 'FIGUI_FEW_HISTORY') return 'Cliente bloqueado: poco historial y ningún pedido recibido (Figui).';
+  return 'Cliente bloqueado: está en la lista negra de Figui.';
 }

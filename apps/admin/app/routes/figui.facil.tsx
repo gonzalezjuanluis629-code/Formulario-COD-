@@ -170,6 +170,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
     blockBlacklist: st.antifraud.blockFiguiBlacklist,
     // Baja probabilidad de entrega (lista que compartieron otros e-commerce con Figui).
     blockLowDelivery: st.antifraud.blockFiguiLowDelivery,
+    blockMediumDelivery: st.antifraud.blockFiguiMediumDelivery,
+    blockFewHistory: st.antifraud.blockFiguiFewHistory,
   };
 }
 
@@ -199,6 +201,8 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result> {
     locMode?: LocMode;
     blockBlacklist?: boolean;
     blockLowDelivery?: boolean;
+    blockMediumDelivery?: boolean;
+    blockFewHistory?: boolean;
   };
   const form = await db.form.findFirst({ where: { shopId: shop.id, status: { not: 'ARCHIVED' } }, orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }] });
   if (!form) return { ok: false, message: 'No se encontró el formulario.' };
@@ -270,7 +274,8 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result> {
   ]);
 
   // 4) Envío y 6) después del pedido (ajustes de la tienda).
-  if (body.ship || body.after || body.locMode || typeof body.blockBlacklist === 'boolean' || typeof body.blockLowDelivery === 'boolean') {
+  if (body.ship || body.after || body.locMode || typeof body.blockBlacklist === 'boolean' || typeof body.blockLowDelivery === 'boolean'
+    || typeof body.blockMediumDelivery === 'boolean' || typeof body.blockFewHistory === 'boolean') {
     const fresh = await db.shop.findUniqueOrThrow({ where: { id: shop.id } });
     const st = ShopSettingsSchema.parse(fresh.settings ?? {});
     const next = { ...(fresh.settings as object) } as Record<string, unknown>;
@@ -295,11 +300,14 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result> {
       const loc = LocationConfigSchema.parse((fresh.settings as { location?: unknown } | null)?.location ?? {});
       next.location = { ...loc, gpsEnabled: body.locMode === 'map', manualEnabled: true };
     }
-    if (typeof body.blockBlacklist === 'boolean' || typeof body.blockLowDelivery === 'boolean') {
+    if (typeof body.blockBlacklist === 'boolean' || typeof body.blockLowDelivery === 'boolean'
+      || typeof body.blockMediumDelivery === 'boolean' || typeof body.blockFewHistory === 'boolean') {
       next.antifraud = {
         ...st.antifraud,
         ...(typeof body.blockBlacklist === 'boolean' ? { blockFiguiBlacklist: body.blockBlacklist } : {}),
         ...(typeof body.blockLowDelivery === 'boolean' ? { blockFiguiLowDelivery: body.blockLowDelivery } : {}),
+        ...(typeof body.blockMediumDelivery === 'boolean' ? { blockFiguiMediumDelivery: body.blockMediumDelivery } : {}),
+        ...(typeof body.blockFewHistory === 'boolean' ? { blockFiguiFewHistory: body.blockFewHistory } : {}),
       };
     }
     const checked = ShopSettingsSchema.safeParse(next);
@@ -408,6 +416,8 @@ export default function EditorFacil() {
   const [locMode, setLocMode] = useState<LocMode>(data.locMode);
   const [blockBlacklist, setBlockBlacklist] = useState<boolean>(data.blockBlacklist);
   const [blockLowDelivery, setBlockLowDelivery] = useState<boolean>(data.blockLowDelivery);
+  const [blockMediumDelivery, setBlockMediumDelivery] = useState<boolean>(data.blockMediumDelivery);
+  const [blockFewHistory, setBlockFewHistory] = useState<boolean>(data.blockFewHistory);
   const upShip = (p: Partial<ShipDraft>) => { setShip((x) => ({ ...x, ...p })); setDirty(true); };
   const upAfter = (p: Partial<AfterOrder>) => { setAfter((x) => ({ ...x, ...p })); setDirty(true); };
   const upCoupon = (i: number, p: Partial<Coupon>) => { setCoupons((l) => l.map((c, j) => (j === i ? { ...c, ...p } : c))); setDirty(true); };
@@ -468,7 +478,7 @@ export default function EditorFacil() {
   };
 
   const save = () => fetcher.submit(
-    { data: JSON.stringify({ fields, tokens: tok, where, products, ship, coupons, after, locMode, blockBlacklist, blockLowDelivery }) },
+    { data: JSON.stringify({ fields, tokens: tok, where, products, ship, coupons, after, locMode, blockBlacklist, blockLowDelivery, blockMediumDelivery, blockFewHistory }) },
     { method: 'post' },
   );
 
@@ -900,11 +910,22 @@ export default function EditorFacil() {
               <Ic s={blockBlacklist ? ShieldCheckMarkIcon : ShieldNoneIcon} size={16} />{blockBlacklist ? 'Los clientes de la lista negra NO pueden pedir' : 'Los clientes de la lista negra pueden pedir'}
             </label>
             <p className="ef-hint">Si lo activas, cuando alguien que está en la lista negra de tu tienda en Figui intente pedir, el pedido no se hace y queda en Pedidos → Bloqueados. La lista se pasa sola de Figui al formulario cada pocos minutos.</p>
-            <label className={`ef-pill big${blockLowDelivery ? ' on' : ''}`}>
-              <input type="checkbox" checked={blockLowDelivery} onChange={(e) => { setBlockLowDelivery(e.target.checked); touch(); }} />
-              <Ic s={blockLowDelivery ? ShieldCheckMarkIcon : ShieldNoneIcon} size={16} />{blockLowDelivery ? 'Los clientes con baja probabilidad de entrega NO pueden pedir' : 'Los clientes con baja probabilidad de entrega pueden pedir'}
-            </label>
-            <p className="ef-hint">Son los clientes que en Figui salen con «Baja probabilidad de entrega» porque están en la lista de clientes que no reciben que otros e-commerce compartieron con Figui. Cada intento bloqueado queda en Pedidos → Bloqueados con el motivo, y desde ahí puedes crear el pedido igual.</p>
+            <h3 className="ef-levtitle">No dejar pedir según la probabilidad de entrega en Figui</h3>
+            <p className="ef-hint">Toca los niveles que quieres bloquear (puedes marcar varios). Es la misma probabilidad que ves en Figui: sale de los entregados, devueltos y cancelados del cliente en Figui y en la lista que compartieron otros e-commerce.</p>
+            <div className="ef-levels">
+              {([
+                ['Baja probabilidad', 'menos de 50 %', blockLowDelivery, setBlockLowDelivery],
+                ['Probabilidad media', 'de 50 % a 74 %', blockMediumDelivery, setBlockMediumDelivery],
+                ['Poco historial sin recibir', 'menos de 3 pedidos y ninguno recibido', blockFewHistory, setBlockFewHistory],
+              ] as const).map(([label, hint, on, set]) => (
+                <label key={label} className={`ef-pill big ef-level${on ? ' on' : ''}`}>
+                  <input type="checkbox" checked={on} onChange={(e) => { set(e.target.checked); touch(); }} />
+                  <Ic s={on ? ShieldCheckMarkIcon : ShieldNoneIcon} size={16} />
+                  <span><b>{label}</b><small>{on ? 'NO pueden pedir' : 'pueden pedir'} · {hint}</small></span>
+                </label>
+              ))}
+            </div>
+            <p className="ef-hint">Los de probabilidad alta y los clientes nuevos siempre pueden pedir. Cada intento bloqueado queda en Pedidos → Bloqueados con el motivo, y desde ahí puedes crear el pedido igual.</p>
           </section>
 
                   </div>
@@ -989,6 +1010,10 @@ const CSS = `
 .ef-pill input{position:absolute;opacity:0;pointer-events:none}
 .ef-pill.on{background:var(--sel-grad);border-color:transparent;color:var(--sel-ink);box-shadow:var(--sel-glow)}
 .ef-pill.big{margin-top:12px;padding:12px 16px;font-size:15px}
+.ef-levtitle{margin:22px 0 0;font-size:15px;font-weight:700}
+.ef-levels{display:flex;flex-wrap:wrap;gap:0 10px}
+.ef-level span{display:flex;flex-direction:column;line-height:1.25}
+.ef-level small{font-size:12px;font-weight:500;opacity:.8}
 .ef-del{display:grid;place-items:center;color:#D92D20;border:1px solid #FECDCA;background:linear-gradient(180deg,#FFF6F5,#FEE4E2);box-shadow:0 1px 2px rgba(180,35,24,.08),inset 0 1px 0 #fff;width:40px;height:40px;border-radius:11px;font-size:17px;cursor:pointer;flex:none}
 .ef-sub{margin:16px 0 8px;font-weight:800;font-size:15px}
 .ef-sub.sm{margin:12px 0 6px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}

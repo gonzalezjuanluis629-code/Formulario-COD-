@@ -14,8 +14,10 @@ const CENTROIDS: Record<string, [number, number]> = {
 };
 
 /** Motivo del bloqueo (va en Submission.riskFlags y en Lead.blockedReason). */
-export type FiguiBlockReason = 'FIGUI_BLACKLIST' | 'FIGUI_LOW_DELIVERY';
-export const FIGUI_BLOCK_FLAGS: FiguiBlockReason[] = ['FIGUI_BLACKLIST', 'FIGUI_LOW_DELIVERY'];
+export type FiguiBlockReason = 'FIGUI_BLACKLIST' | 'FIGUI_LOW_DELIVERY' | 'FIGUI_MEDIUM_DELIVERY' | 'FIGUI_FEW_HISTORY';
+export const FIGUI_BLOCK_FLAGS: FiguiBlockReason[] = ['FIGUI_BLACKLIST', 'FIGUI_LOW_DELIVERY', 'FIGUI_MEDIUM_DELIVERY', 'FIGUI_FEW_HISTORY'];
+/** Nivel guardado (FiguiLowDeliveryPhone.level) → motivo del bloqueo. */
+const LEVEL_REASON: Record<string, FiguiBlockReason> = { LOW: 'FIGUI_LOW_DELIVERY', MEDIUM: 'FIGUI_MEDIUM_DELIVERY', FEW: 'FIGUI_FEW_HISTORY' };
 /** Lo que ve el cliente (no se le dice el motivo). */
 export const BLOCKED_MESSAGE = 'No podemos procesar este pedido.';
 
@@ -45,19 +47,25 @@ export class AntifraudService {
 
   /**
    * Bloqueos que vienen de Figui (cada uno solo si la tienda lo activó):
-   * el teléfono está en la lista negra de la tienda en Figui, o es un cliente
-   * con baja probabilidad de entrega. Devuelve el motivo, o null si puede pedir.
+   * el teléfono está en la lista negra de la tienda en Figui, o su
+   * probabilidad de entrega es de un nivel que la tienda bloquea (baja, media
+   * o poco historial sin recibir). Devuelve el motivo, o null si puede pedir.
    */
   async figuiBlockReason(
-    shopId: string, phoneHash: string, opts: { blacklist: boolean; lowDelivery: boolean },
+    shopId: string, phoneHash: string,
+    opts: { blacklist: boolean; lowDelivery: boolean; mediumDelivery?: boolean; fewHistory?: boolean },
   ): Promise<FiguiBlockReason | null> {
     const where = { shopId_phoneHash: { shopId, phoneHash } };
-    const [black, low] = await Promise.all([
+    const anyLevel = opts.lowDelivery || opts.mediumDelivery || opts.fewHistory;
+    const [black, level] = await Promise.all([
       opts.blacklist ? this.prisma.figuiBlockedPhone.findUnique({ where, select: { shopId: true } }) : null,
-      opts.lowDelivery ? this.prisma.figuiLowDeliveryPhone.findUnique({ where, select: { shopId: true } }) : null,
+      anyLevel ? this.prisma.figuiLowDeliveryPhone.findUnique({ where, select: { level: true } }) : null,
     ]);
     if (black) return 'FIGUI_BLACKLIST';
-    if (low) return 'FIGUI_LOW_DELIVERY';
+    const reason = level ? LEVEL_REASON[level.level] : undefined;
+    if (reason === 'FIGUI_LOW_DELIVERY' && opts.lowDelivery) return reason;
+    if (reason === 'FIGUI_MEDIUM_DELIVERY' && opts.mediumDelivery) return reason;
+    if (reason === 'FIGUI_FEW_HISTORY' && opts.fewHistory) return reason;
     return null;
   }
 

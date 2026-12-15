@@ -202,11 +202,22 @@ export default function Settings() {
                   helpText="Si el teléfono del cliente está en la lista negra de tu tienda en Figui, el pedido no se hace y queda en Pedidos → Bloqueados. La lista se actualiza sola desde Figui cada pocos minutos."
                 />
 
+                <Text as="p" variant="bodyMd" fontWeight="semibold">No permitir pedidos según la probabilidad de entrega en Figui</Text>
                 <Checkbox
-                  label="No permitir pedidos de clientes con baja probabilidad de entrega"
+                  label="Baja probabilidad de entrega (menos de 50 %)"
                   checked={s.antifraud.blockFiguiLowDelivery}
                   onChange={(v) => setS({ ...s, antifraud: { ...s.antifraud, blockFiguiLowDelivery: v } })}
-                  helpText="Clientes que en Figui salen con «Baja probabilidad de entrega» por estar en la lista de clientes que no reciben que otros e-commerce compartieron con Figui. El pedido no se hace y queda en Pedidos → Bloqueados, donde puedes crearlo igual."
+                />
+                <Checkbox
+                  label="Probabilidad de entrega media (de 50 % a 74 %)"
+                  checked={s.antifraud.blockFiguiMediumDelivery}
+                  onChange={(v) => setS({ ...s, antifraud: { ...s.antifraud, blockFiguiMediumDelivery: v } })}
+                />
+                <Checkbox
+                  label="Poco historial y ningún pedido recibido (menos de 3 pedidos)"
+                  checked={s.antifraud.blockFiguiFewHistory}
+                  onChange={(v) => setS({ ...s, antifraud: { ...s.antifraud, blockFiguiFewHistory: v } })}
+                  helpText="La misma probabilidad que ves en Figui (entregados, devueltos y cancelados en Figui y en la lista que compartieron otros e-commerce). Los de probabilidad alta y los clientes nuevos siempre pueden pedir. Los intentos bloqueados quedan en Pedidos → Bloqueados, donde puedes crearlos igual."
                 />
 
                 <Checkbox

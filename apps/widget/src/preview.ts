@@ -173,7 +173,7 @@ function buildForm(root: HTMLElement, fields: Field[], tokens: ThemeTokens, opts
         whatsapp: { enabled: false, phone: '', messageTemplate: '' },
       },
       antifraud: {
-        holdHighRisk: false, riskThreshold: 50, maxOrdersPerPhonePerDay: 0, blockFiguiBlacklist: false, blockFiguiLowDelivery: false,
+        holdHighRisk: false, riskThreshold: 50, maxOrdersPerPhonePerDay: 0, blockFiguiBlacklist: false, blockFiguiLowDelivery: false, blockFiguiMediumDelivery: false, blockFiguiFewHistory: false,
         turnstileSiteKey: '', turnstileSecret: '',
       },
       tracking: {

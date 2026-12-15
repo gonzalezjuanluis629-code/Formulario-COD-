@@ -167,6 +167,10 @@ export const AntifraudSettingsSchema = z.object({
   blockFiguiBlacklist: z.boolean().default(false),
   /** No aceptar pedidos de los clientes con baja probabilidad de entrega en Figui (la lista que compartieron otros e-commerce). */
   blockFiguiLowDelivery: z.boolean().default(false),
+  /** … y los de probabilidad de entrega media. */
+  blockFiguiMediumDelivery: z.boolean().default(false),
+  /** … y los de poco historial (menos de 3 pedidos) que no han recibido ninguno. */
+  blockFiguiFewHistory: z.boolean().default(false),
   /** Cloudflare Turnstile (CAPTCHA invisible). Vacío = desactivado. */
   turnstileSiteKey: z.string().default(''),
   turnstileSecret: z.string().default(''),

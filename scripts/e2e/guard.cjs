@@ -70,10 +70,10 @@ function order(phone, extra = {}) {
   };
 }
 
-async function setBlacklistToggle(on, low = false) {
+async function setBlacklistToggle(on, low = false, medium = false, few = false) {
   const shop = await prisma.shop.findUnique({ where: { id: SEED.shopId } });
   const settings = { ...(shop.settings || {}) };
-  settings.antifraud = { ...(settings.antifraud || {}), blockFiguiBlacklist: on, blockFiguiLowDelivery: low };
+  settings.antifraud = { ...(settings.antifraud || {}), blockFiguiBlacklist: on, blockFiguiLowDelivery: low, blockFiguiMediumDelivery: medium, blockFiguiFewHistory: few };
   await prisma.shop.update({ where: { id: SEED.shopId }, data: { settings } });
   await sleep(61_000); // los ajustes de la tienda se guardan 1 minuto en memoria: el cambio se aplica en 1 minuto
 }
@@ -242,6 +242,31 @@ async function main() {
   await call({ phones: [], lowDelivery: [] }, tok);
   r = await post('submit', order('809 555 0601', { qty: 3 }));
   check(r.status === 201, 'Al salir de la lista de baja probabilidad, vuelve a poder pedir', `${r.status} ${r.json?.message ?? ''}`);
+
+  console.log('\n── Por nivel: baja, media y poco historial ──');
+  const med = '+18095550701', few = '+18095550702', both = '+18095550703';
+  a = await call({ phones: [], lowDelivery: [low, both], mediumDelivery: [med, both], fewHistory: [few] }, tok);
+  const lv = Object.fromEntries((await prisma.figuiLowDeliveryPhone.findMany({ where: { shopId: SEED.shopId } })).map((x) => [x.phoneHash, x.level]));
+  check(a.status === 200 && a.json?.lowDeliveryCount === 2 && a.json?.mediumDeliveryCount === 1 && a.json?.fewHistoryCount === 1,
+    'Figui manda los tres niveles', `${a.status} baja=${a.json?.lowDeliveryCount} media=${a.json?.mediumDeliveryCount} poco=${a.json?.fewHistoryCount}`);
+  check(lv[hash(low)] === 'LOW' && lv[hash(med)] === 'MEDIUM' && lv[hash(few)] === 'FEW' && lv[hash(both)] === 'LOW', 'Cada número queda con un solo nivel (el más bajo)');
+  // Solo «baja» encendida (sigue así desde arriba): media y poco historial piden.
+  r = await post('submit', order('809 555 0701'));
+  check(r.status === 201, 'Solo baja: el de probabilidad media SÍ puede pedir', `${r.status}`);
+  r = await post('submit', order('809 555 0702'));
+  check(r.status === 201, 'Solo baja: el de poco historial SÍ puede pedir', `${r.status}`);
+  await setBlacklistToggle(false, false, true, true);
+  r = await post('submit', order('809 555 0701', { qty: 2 }));
+  check(r.status === 403, 'Media encendida: el de probabilidad media NO puede pedir', `${r.status}`);
+  r = await post('submit', order('809 555 0702', { qty: 2 }));
+  check(r.status === 403, 'Poco historial encendido: el de poco historial sin recibir NO puede pedir', `${r.status}`);
+  r = await post('submit', order('809 555 0601', { qty: 4 }));
+  check(r.status === 201, 'Baja apagada: el de baja probabilidad SÍ puede pedir', `${r.status}`);
+  const medRow = (await subsOf(hash(med), { status: 'REJECTED' }))[0];
+  const fewRow = (await subsOf(hash(few), { status: 'REJECTED' }))[0];
+  check(medRow?.riskFlags.includes('FIGUI_MEDIUM_DELIVERY') && medRow.lastError === 'Cliente bloqueado por probabilidad de entrega media (Figui).', 'Queda en Pedidos con su motivo (media)', medRow?.lastError);
+  check(fewRow?.riskFlags.includes('FIGUI_FEW_HISTORY') && /poco historial/.test(fewRow.lastError ?? ''), 'Queda en Pedidos con su motivo (poco historial)', fewRow?.lastError);
+  await call({ phones: [], lowDelivery: [], mediumDelivery: [], fewHistory: [] }, tok);
   await setBlacklistToggle(false, false);
 
   const failed = results.filter((x) => !x.ok);

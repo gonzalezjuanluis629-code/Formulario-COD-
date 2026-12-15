@@ -9,9 +9,11 @@ import { decryptForShop } from '../lib/crypto.server';
 import { db } from '../db.server';
 
 /** Intentos que el formulario no dejó pasar por lo que dice Figui del cliente. */
-const BLOCK_FLAGS = ['FIGUI_BLACKLIST', 'FIGUI_LOW_DELIVERY'];
+const BLOCK_FLAGS = ['FIGUI_BLACKLIST', 'FIGUI_LOW_DELIVERY', 'FIGUI_MEDIUM_DELIVERY', 'FIGUI_FEW_HISTORY'];
 const BLOCK_LABEL: Record<string, string> = {
   FIGUI_LOW_DELIVERY: 'Cliente bloqueado por baja probabilidad de entrega',
+  FIGUI_MEDIUM_DELIVERY: 'Cliente bloqueado por probabilidad de entrega media',
+  FIGUI_FEW_HISTORY: 'Cliente bloqueado: poco historial y ningún pedido recibido',
   FIGUI_BLACKLIST: 'Cliente bloqueado: está en la lista negra de Figui',
 };
 const blockedWhere = { status: 'REJECTED' as const, riskFlags: { hasSome: BLOCK_FLAGS } };
@@ -190,7 +192,7 @@ export default function Orders() {
             <div style={{ padding: '12px 16px 0' }}>
               <Text as="p" tone="subdued">
                 Personas que intentaron pedir y el formulario no las dejó, por la protección de pedidos
-                (lista negra o baja probabilidad de entrega en Figui). El pedido no se creó en Shopify.
+                (lista negra o probabilidad de entrega en Figui). El pedido no se creó en Shopify.
                 Si crees que es un buen cliente, toca «Crear el pedido igual».
               </Text>
             </div>

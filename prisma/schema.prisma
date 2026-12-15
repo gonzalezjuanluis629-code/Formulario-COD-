@@ -560,6 +560,8 @@ model FiguiLowDeliveryPhone {
   shopId    String
   shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
   phoneHash String // HMAC + pepper del E.164, igual que Submission.phoneHash
+  /// LOW = baja probabilidad · MEDIUM = probabilidad media · FEW = poco historial y ningún pedido recibido
+  level     String   @default("LOW")
   createdAt DateTime @default(now())
 
   @@id([shopId, phoneHash])

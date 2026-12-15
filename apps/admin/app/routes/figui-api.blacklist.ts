@@ -22,6 +22,8 @@ function toE164(raw: string): string | null {
 }
 
 const MAX_PHONES = 50_000;
+/** Listas de probabilidad de entrega que manda Figui → nivel guardado (en orden de prioridad). */
+const LEVEL_KEYS: Array<[string, string]> = [['lowDelivery', 'LOW'], ['mediumDelivery', 'MEDIUM'], ['fewHistory', 'FEW']];
 
 /** Lista de teléfonos → hashes sin repetir (descarta lo que no es un teléfono). */
 function hashesOf(list: unknown[]): string[] {
@@ -38,9 +40,10 @@ function hashesOf(list: unknown[]): string[] {
  * se guarda el hash (nunca el número). Si la tienda activó «No permitir
  * pedidos de la lista negra», el formulario rechaza esos números.
  *
- * `lowDelivery` (opcional): los clientes con baja probabilidad de entrega en
- * Figui. Se usa si la tienda activó «No permitir pedidos de clientes con baja
- * probabilidad de entrega». Si no viene, esa lista no se toca.
+ * `lowDelivery`, `mediumDelivery` y `fewHistory` (opcionales): los clientes con
+ * baja probabilidad de entrega, con probabilidad media y con poco historial sin
+ * ningún pedido recibido, según Figui. Cada uno se usa solo si la tienda lo
+ * activó en «Protección de pedidos». Si no viene ninguno, esas listas no se tocan.
  */
 export async function action({ request }: ActionFunctionArgs) {
   return handle(async () => {
@@ -48,14 +51,24 @@ export async function action({ request }: ActionFunctionArgs) {
     if (!process.env.PII_HASH_PEPPER) throw new FiguiError('El formulario no está listo (falta configuración).', 503);
     const shop = await db.shop.findUnique({ where: { domain: claims.shop }, select: { id: true } });
     if (!shop) throw new FiguiError('Tienda no conectada.', 404);
-    const body = (await request.json().catch(() => ({}))) as { phones?: unknown; lowDelivery?: unknown };
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     if (!Array.isArray(body.phones)) throw new FiguiError('Falta la lista de teléfonos.', 400);
-    if (body.lowDelivery !== undefined && !Array.isArray(body.lowDelivery)) throw new FiguiError('La lista de baja probabilidad no es válida.', 400);
-    if (body.phones.length > MAX_PHONES || (Array.isArray(body.lowDelivery) && body.lowDelivery.length > MAX_PHONES)) {
+    const levelLists = LEVEL_KEYS.map(([key]) => body[key]);
+    if (levelLists.some((l) => l !== undefined && !Array.isArray(l))) throw new FiguiError('La lista de probabilidad de entrega no es válida.', 400);
+    if ([body.phones, ...levelLists].some((l) => Array.isArray(l) && l.length > MAX_PHONES)) {
       throw new FiguiError('La lista es demasiado grande.', 413);
     }
     const hashes = hashesOf(body.phones);
-    const low = Array.isArray(body.lowDelivery) ? hashesOf(body.lowDelivery) : null;
+    // Un número va con un solo nivel: el más bajo que traiga (baja > media > poco historial).
+    let low: Array<{ phoneHash: string; level: string }> | null = null;
+    if (levelLists.some(Array.isArray)) {
+      const seen = new Map<string, string>();
+      LEVEL_KEYS.forEach(([, level], i) => {
+        const list = levelLists[i];
+        if (Array.isArray(list)) for (const h of hashesOf(list)) if (!seen.has(h)) seen.set(h, level);
+      });
+      low = [...seen].map(([phoneHash, level]) => ({ phoneHash, level }));
+    }
     // Se reemplaza entera (de a 5000 por vez: Postgres tiene un tope de datos por consulta).
     await db.$transaction(async (tx) => {
       await tx.figuiBlockedPhone.deleteMany({ where: { shopId: shop.id } });
@@ -65,10 +78,14 @@ export async function action({ request }: ActionFunctionArgs) {
       if (low) {
         await tx.figuiLowDeliveryPhone.deleteMany({ where: { shopId: shop.id } });
         for (let i = 0; i < low.length; i += 5000) {
-          await tx.figuiLowDeliveryPhone.createMany({ data: low.slice(i, i + 5000).map((phoneHash) => ({ shopId: shop.id, phoneHash })), skipDuplicates: true });
+          await tx.figuiLowDeliveryPhone.createMany({ data: low.slice(i, i + 5000).map((r) => ({ shopId: shop.id, ...r })), skipDuplicates: true });
         }
       }
     }, { timeout: 60_000 });
-    return { ok: true, count: hashes.length, ...(low ? { lowDeliveryCount: low.length } : {}) };
+    const n = (level: string) => (low ?? []).filter((r) => r.level === level).length;
+    return {
+      ok: true, count: hashes.length,
+      ...(low ? { lowDeliveryCount: n('LOW'), mediumDeliveryCount: n('MEDIUM'), fewHistoryCount: n('FEW') } : {}),
+    };
   });
 }
