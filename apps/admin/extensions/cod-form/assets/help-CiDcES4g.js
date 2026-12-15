@@ -48,7 +48,7 @@ function setupHelp(root, config, state) {
     return ((f == null ? void 0 : f.label) || (f == null ? void 0 : f.placeholder) || "").replace(/\s*\*$/, "").trim();
   };
   const show = () => {
-    if (shown || !form.isConnected || root.querySelector(".cod-done")) return;
+    if (shown || state.noHelp || !form.isConnected || root.querySelector(".cod-done")) return;
     shown = true;
     const v = state.values;
     const message = fillHelpMessage(cfg.message, {
@@ -65,6 +65,7 @@ function setupHelp(root, config, state) {
     form.appendChild(box);
     requestAnimationFrame(() => box.classList.add("cod-help-in"));
   };
+  state.onNoHelp(() => root.querySelectorAll(".cod-help").forEach((el) => el.remove()));
   if (failedSubmits.enabled) {
     const check = (keys) => {
       if (keys.length) missing = keys;

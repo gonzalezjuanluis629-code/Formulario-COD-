@@ -20,6 +20,13 @@ export const FIGUI_BLOCK_FLAGS: FiguiBlockReason[] = ['FIGUI_BLACKLIST', 'FIGUI_
 const LEVEL_REASON: Record<string, FiguiBlockReason> = { LOW: 'FIGUI_LOW_DELIVERY', MEDIUM: 'FIGUI_MEDIUM_DELIVERY', FEW: 'FIGUI_FEW_HISTORY' };
 /** Lo que ve el cliente (no se le dice el motivo). */
 export const BLOCKED_MESSAGE = 'No podemos procesar este pedido.';
+/**
+ * Error de «no puede pedir»: mismo mensaje de siempre y `code: 'blocked'` para
+ * que el formulario no le ofrezca «¿Necesitas ayuda?» (no se le dice el motivo).
+ */
+export function blockedError(): ForbiddenException {
+  return new ForbiddenException({ statusCode: 403, message: BLOCKED_MESSAGE, code: 'blocked' });
+}
 
 export interface RiskInput {
   shopId: string;
@@ -42,7 +49,7 @@ export class AntifraudService {
         ],
       },
     });
-    if (hit) throw new ForbiddenException('No podemos procesar este pedido.');
+    if (hit) throw blockedError();
   }
 
   /**
@@ -67,6 +74,26 @@ export class AntifraudService {
     if (reason === 'FIGUI_MEDIUM_DELIVERY' && opts.mediumDelivery) return reason;
     if (reason === 'FIGUI_FEW_HISTORY' && opts.fewHistory) return reason;
     return null;
+  }
+
+  /**
+   * ¿Este teléfono (o esta IP) no puede pedir? Bloqueo de la tienda, lista
+   * negra o probabilidad de entrega de Figui, según lo que la tienda activó.
+   * Lo usa el formulario para no mostrarle «¿Necesitas ayuda?».
+   */
+  async cannotOrder(
+    shopId: string, h: { phoneHash: string; ipHash: string },
+    af: { blockFiguiBlacklist: boolean; blockFiguiLowDelivery: boolean; blockFiguiMediumDelivery: boolean; blockFiguiFewHistory: boolean },
+  ): Promise<boolean> {
+    const manual = await this.prisma.blocklistEntry.findFirst({
+      where: { shopId, OR: [{ type: 'PHONE', valueHash: h.phoneHash }, { type: 'IP', valueHash: h.ipHash }] },
+      select: { id: true },
+    });
+    if (manual) return true;
+    return !!(await this.figuiBlockReason(shopId, h.phoneHash, {
+      blacklist: af.blockFiguiBlacklist, lowDelivery: af.blockFiguiLowDelivery,
+      mediumDelivery: af.blockFiguiMediumDelivery, fewHistory: af.blockFiguiFewHistory,
+    }));
   }
 
   /** Mismo teléfono + mismo carrito en 10 minutos = doble envío, no dos pedidos. */

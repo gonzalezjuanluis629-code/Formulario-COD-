@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
 import { locateDO } from '../../infra/providers/geocoding/do-locate';
 import type { SubmitRequest, SubmitResponse, Field } from '@cod/contracts';
 import { ShopSettingsSchema, type ShopSettings, metaMatchKeys, metaPixelUserData, type MetaMatchKeys, isAcceptedPhone, PHONE_ERROR_MESSAGE } from '@cod/contracts';
@@ -10,7 +10,7 @@ import { RedisService } from '../../infra/redis/redis.service';
 import { CryptoService } from '../../shared/crypto/crypto.service';
 import type { ShopContext } from '../../infra/shopify/shop-context.service';
 import { QuoteService, orderLines, findExitGift } from '../quote/quote.service';
-import { AntifraudService, BLOCKED_MESSAGE } from '../antifraud/antifraud.service';
+import { AntifraudService, blockedError } from '../antifraud/antifraud.service';
 import { AddonsService } from '../addons/addons.service';
 
 /**
@@ -258,7 +258,7 @@ export class SubmitService {
     });
     } catch (e) {
       // Intento bloqueado repetido (el cliente volvió a tocar «Pedir»): ya quedó anotado.
-      if (blocked && (e as { code?: string }).code === 'P2002') throw new ForbiddenException(BLOCKED_MESSAGE);
+      if (blocked && (e as { code?: string }).code === 'P2002') throw blockedError();
       // El mismo envío llegó dos veces a la vez (reintento del navegador): es UN pedido.
       if ((e as { code?: string }).code === 'P2002') {
         const prev = await this.prisma.submission.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
@@ -277,7 +277,7 @@ export class SubmitService {
         where: { sessionId: dto.idempotencyKey, submittedAt: null },
         data: { blockedAt: new Date(), blockedReason: blocked },
       }).catch(() => undefined);
-      throw new ForbiddenException(BLOCKED_MESSAGE);
+      throw blockedError();
     }
     this.log.log(
       `Submission ${submission.id} ${hold ? 'RETENIDA' : 'aceptada'} (riesgo ${risk.score})`,

@@ -15,7 +15,8 @@ async function call(path, init) {
   const res = await fetch(url(path), { ...init, headers: { ...headers, ...(_a2 = init == null ? void 0 : init.headers) != null ? _a2 : {} } });
   if (!res.ok) {
     const body = await res.json().catch(() => ({ message: "Error de red" }));
-    throw new ApiError(res.status, (_b = body.message) != null ? _b : "Error");
+    const b = body;
+    throw new ApiError(res.status, (_b = b.message) != null ? _b : "Error", b.code);
   }
   return res.json();
 }
@@ -34,9 +35,11 @@ function loadConfig(productId, variantId) {
   return p;
 }
 class ApiError extends Error {
-  constructor(status, message) {
+  /** `code: 'blocked'` = este cliente no puede pedir (no se le ofrece «¿Necesitas ayuda?»). */
+  constructor(status, message, code) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 const api = {
@@ -94,10 +97,16 @@ const api = {
     }
     void fetch(url("/track"), { method: "POST", headers: { "Content-Type": DIRECT ? "text/plain;charset=UTF-8" : "application/json" }, body, keepalive: true });
   },
-  /** Pedido abandonado: nombre y WhatsApp apenas el número está completo. Sin esperar respuesta. */
-  lead: (body) => {
+  /**
+   * Pedido abandonado: nombre y WhatsApp apenas el número está completo. No
+   * bloquea al cliente. Si la respuesta dice que este número no puede pedir,
+   * avisa (`onNoHelp`) para no mostrarle «¿Necesitas ayuda?».
+   */
+  lead: (body, onNoHelp) => {
     try {
-      void fetch(url("/lead"), { method: "POST", headers: { "Content-Type": DIRECT ? "text/plain;charset=UTF-8" : "application/json" }, body: JSON.stringify(body), keepalive: true }).catch(() => void 0);
+      void fetch(url("/lead"), { method: "POST", headers: { "Content-Type": DIRECT ? "text/plain;charset=UTF-8" : "application/json" }, body: JSON.stringify(body), keepalive: true }).then((r) => r.ok ? r.json() : null).then((j) => {
+        if (j == null ? void 0 : j.noHelp) onNoHelp == null ? void 0 : onNoHelp();
+      }).catch(() => void 0);
     } catch {
     }
   },
@@ -5699,7 +5708,7 @@ function renderForm(root, config, state, handlers) {
   if (!below.childElementCount) below.remove();
   if (!top.childElementCount) top.remove();
   if (config.addons.length) {
-    void import("./addons-kGuFy-nt.js").then(({ renderAddons }) => {
+    void import("./addons-C40yjbSt.js").then(({ renderAddons }) => {
       renderAddons(root.querySelector(".cod-addons-slot"), config, state, () => update(root, state));
     });
   }
@@ -5719,7 +5728,7 @@ function renderForm(root, config, state, handlers) {
     handlers.onSubmit();
   });
   if ((_a2 = config.settings.helpBanner) == null ? void 0 : _a2.enabled) {
-    void import("./help-D3iFXhKm.js").then(({ setupHelp }) => setupHelp(root, config, state)).catch(() => void 0);
+    void import("./help-CiDcES4g.js").then(({ setupHelp }) => setupHelp(root, config, state)).catch(() => void 0);
   }
   state.onQuote(() => paintPrice(root, state));
   let closed = 0;
@@ -5728,7 +5737,7 @@ function renderForm(root, config, state, handlers) {
     closed = state.closedAddons.size;
     const slot = root.querySelector(".cod-addons-slot");
     if (!slot || !config.addons.length) return;
-    void import("./addons-kGuFy-nt.js").then(({ renderAddons }) => {
+    void import("./addons-C40yjbSt.js").then(({ renderAddons }) => {
       slot.innerHTML = "";
       renderAddons(slot, config, state, () => update(root, state));
     });
@@ -6061,7 +6070,7 @@ function repaintOffers(root, state) {
   }
   const addonsSlot = root.querySelector(".cod-addons-slot");
   if (addonsSlot && config.addons.length) {
-    void import("./addons-kGuFy-nt.js").then(({ renderAddons }) => {
+    void import("./addons-C40yjbSt.js").then(({ renderAddons }) => {
       addonsSlot.innerHTML = "";
       renderAddons(addonsSlot, config, state, () => update(root, state));
     });
@@ -6544,7 +6553,7 @@ async function mount(opts) {
   root.className = "cod-root";
   shadow.appendChild(root);
   root.innerHTML = `<div class="cod-skeleton"><span></span><span></span><span></span></div>`;
-  if (host.dataset.mode !== "embedded") void import("./trigger-BRXicMmv.js").catch(() => void 0);
+  if (host.dataset.mode !== "embedded") void import("./trigger-CZLOs3T5.js").catch(() => void 0);
   let config;
   try {
     config = await api.config(opts.productId, opts.variantId);
@@ -6612,7 +6621,7 @@ ${config.tokens.customCss}`;
   };
   const mode = isCart ? "popup" : host.dataset.mode === "popup" || host.dataset.mode === "embedded" ? host.dataset.mode : config.displayMode === "POPUP" ? "popup" : "embedded";
   if (mode === "popup") {
-    const { renderTrigger } = await import("./trigger-BRXicMmv.js");
+    const { renderTrigger } = await import("./trigger-CZLOs3T5.js");
     root.innerHTML = "";
     root.classList.add("cod-root-trigger");
     const floating = host.dataset.floating === "true";
@@ -6656,7 +6665,7 @@ function preloadParts(config) {
   if (preloaded) return;
   preloaded = true;
   const go = () => {
-    if (config.addons.length) void import("./addons-kGuFy-nt.js").catch(() => void 0);
+    if (config.addons.length) void import("./addons-C40yjbSt.js").catch(() => void 0);
     if (config.fields.some((f) => f.type === "location")) {
       void import("./map-BOUckXBW.js").catch(() => void 0);
       try {
@@ -6978,7 +6987,7 @@ ${config.tokens.customCss}`;
     layer.className = "cod-root cod-exit-layer";
     layer.hidden = true;
     body.insertBefore(layer, formRoot);
-    void import("./exit-BsIFEq-Z.js").then(({ createExitFlow }) => {
+    void import("./exit-CrWz-uWY.js").then(({ createExitFlow }) => {
       if (closed) return;
       exitFlow = createExitFlow({
         cfg: exitCfg,
@@ -7038,6 +7047,9 @@ class FormState {
     /** Veces que tocó «Finalizar pedido» y no se hizo el pedido (para «¿Necesitas ayuda?»). */
     __publicField(this, "failedSubmits", 0);
     __publicField(this, "failListeners", []);
+    /** Este cliente no puede pedir (bloqueado): no se le muestra «¿Necesitas ayuda?». */
+    __publicField(this, "noHelp", false);
+    __publicField(this, "noHelpListeners", []);
     /** Pedido abandonado: se apaga en la vista previa del panel (nada se guarda). */
     __publicField(this, "captureLeads", true);
     __publicField(this, "leadSent", "");
@@ -7058,6 +7070,19 @@ class FormState {
   }
   onSubmitFail(fn) {
     this.failListeners.push(fn);
+  }
+  onNoHelp(fn) {
+    this.noHelpListeners.push(fn);
+  }
+  markNoHelp() {
+    if (this.noHelp) return;
+    this.noHelp = true;
+    this.noHelpListeners.forEach((fn) => {
+      try {
+        fn();
+      } catch {
+      }
+    });
   }
   /** `missing`: las claves de los campos que faltaron (vacío si falló el envío). */
   submitFailed(missing = []) {
@@ -7104,7 +7129,7 @@ class FormState {
     this.leadTimer = window.setTimeout(() => {
       this.leadSent = key;
       try {
-        api.lead(body);
+        api.lead(body, () => this.markNoHelp());
       } catch {
       }
     }, 1e3);
@@ -7271,6 +7296,7 @@ async function submit(root, config, state) {
     btn.classList.remove("cod-loading");
     errBox.textContent = e instanceof ApiError ? e.message : "No pudimos enviar tu pedido. Inténtalo de nuevo.";
     errBox.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (e instanceof ApiError && e.code === "blocked") state.markNoHelp();
     state.submitFailed();
   }
 }

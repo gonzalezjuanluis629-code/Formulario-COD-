@@ -8,6 +8,8 @@ import type { FormState } from '../index';
  *   - tocó «Finalizar pedido» N veces sin que se hiciera el pedido;
  *   - lleva X segundos con el formulario abierto sin pedir.
  * El mensaje ya va escrito (con el producto, su nombre y lo que le faltó).
+ * Nunca sale a quien no puede pedir (bloqueado por la tienda o por Figui): si
+ * ya estaba a la vista, se quita.
  */
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -70,7 +72,7 @@ export function setupHelp(root: HTMLElement, config: WidgetConfig, state: FormSt
   };
 
   const show = () => {
-    if (shown || !form.isConnected || root.querySelector('.cod-done')) return;
+    if (shown || state.noHelp || !form.isConnected || root.querySelector('.cod-done')) return;
     shown = true;
     const v = state.values;
     const message = fillHelpMessage(cfg.message, {
@@ -87,6 +89,8 @@ export function setupHelp(root: HTMLElement, config: WidgetConfig, state: FormSt
     form.appendChild(box);
     requestAnimationFrame(() => box.classList.add('cod-help-in'));
   };
+
+  state.onNoHelp(() => root.querySelectorAll('.cod-help').forEach((el) => el.remove()));
 
   if (failedSubmits.enabled) {
     const check = (keys: string[]) => {

@@ -9,6 +9,7 @@
  *  · Lista negra de Figui: apagada, el número bloqueado SÍ pide; encendida, NO
  *    pide (y los demás sí). Un número mal escrito tampoco queda como contacto.
  *  · Baja probabilidad de entrega (lista de Figui): igual, con su propio botón.
+ *  · «¿Necesitas ayuda?» nunca sale a quien no puede pedir (bloqueado).
  *    Cada intento bloqueado queda en «Pedidos» como Bloqueado con el motivo,
  *    sin llegar a Shopify; el contacto queda marcado (Figui no lo trata como
  *    abandonado) y la tienda puede crear el pedido igual.
@@ -96,6 +97,42 @@ async function main() {
   check(validateField(phoneField, '829 555 1234') === null, 'El formulario deja pasar un 829');
   check(validateField(phoneField, '305 555 1234') === null, 'El formulario deja pasar un número de Estados Unidos');
 
+  console.log('\n── «¿Necesitas ayuda?» no sale a quien no puede pedir (navegador) ──');
+  {
+    const helpOut = path.join(OUT, 'help.js');
+    esbuild.buildSync({ stdin: { contents: "import { setupHelp } from './src/ui/help'; window.setupHelp = setupHelp;", resolveDir: path.join(ROOT, 'apps/widget'), loader: 'ts' }, bundle: true, format: 'iife', outfile: helpOut, logLevel: 'silent', absWorkingDir: path.join(ROOT, 'apps/widget') });
+    const { chromium } = require('playwright');
+    const browser = await chromium.launch();
+    const page = await browser.newPage();
+    await page.setContent('<div id="root"><form class="cod-form"></form></div>');
+    await page.addScriptTag({ path: helpOut });
+    const run = (blockedBefore, blockedAfter) => page.evaluate(([b1, b2]) => {
+      document.getElementById('root').innerHTML = '<form class="cod-form"></form>';
+      const fails = []; const nohelp = [];
+      const state = {
+        values: { fullName: 'Ana', phone: '8095550000' }, failedSubmits: 0, startedPerf: performance.now(), noHelp: b1,
+        onSubmitFail: (fn) => fails.push(fn), onNoHelp: (fn) => nohelp.push(fn),
+      };
+      const config = { fields: [], product: { title: 'Producto' }, settings: { confirmation: {}, helpBanner: {
+        enabled: true, phone: '18095551234', title: '¿Necesitas ayuda?', text: 'x', button: 'Escribir', message: 'Hola {producto}', colors: {},
+        rules: { failedSubmits: { enabled: true, times: 2 }, timeOnForm: { enabled: false, seconds: 60 } },
+      } } };
+      window.setupHelp(document.getElementById('root'), config, state);
+      const fail = () => { state.failedSubmits += 1; fails.forEach((f) => f([])); };
+      fail(); fail();
+      const shown = !!document.querySelector('.cod-help');
+      if (b2) { state.noHelp = true; nohelp.forEach((f) => f()); }
+      return { shown, after: !!document.querySelector('.cod-help') };
+    }, [blockedBefore, blockedAfter]);
+    const normal = await run(false, false);
+    check(normal.shown && normal.after, 'Un cliente normal que falla 2 veces sí ve «¿Necesitas ayuda?»');
+    const blockedRun = await run(true, false);
+    check(!blockedRun.shown, 'Un cliente bloqueado nunca ve «¿Necesitas ayuda?»');
+    const late = await run(false, true);
+    check(late.shown && !late.after, 'Si se entera de que está bloqueado con el aviso a la vista, el aviso se quita');
+    await browser.close();
+  }
+
   console.log('\n── Pedidos por la API ──');
   const ok = [['829 555 0101', 'RD (829)'], ['849 555 0102', 'RD (849)'], ['305 555 0103', 'Estados Unidos (305)'], ['787 555 0104', 'Puerto Rico (787)']];
   const okIds = [];
@@ -139,6 +176,11 @@ async function main() {
   await setBlacklistToggle(true);
   r = await post('submit', order('(829) 555-0401', { qty: 2 }));
   check(r.status === 403 && r.json?.message === 'No podemos procesar este pedido.', 'Encendido: el cliente de la lista negra NO puede pedir', `${r.status} ${r.json?.message ?? ''}`);
+  check(r.json?.code === 'blocked', 'El formulario sabe que está bloqueado (para no mostrarle «¿Necesitas ayuda?»), sin decirle el motivo', `${r.json?.code}`);
+  let lr = await post('lead', { formId: SEED.formId, sessionId: crypto.randomUUID(), phone: '829 555 0401', name: 'María' });
+  check(lr.status === 201 && lr.json?.noHelp === true, 'Al escribir un WhatsApp bloqueado, el formulario ya sabe que no debe ofrecer ayuda', `${lr.status} ${JSON.stringify(lr.json)}`);
+  lr = await post('lead', { formId: SEED.formId, sessionId: crypto.randomUUID(), phone: '829 555 0499', name: 'Ana' });
+  check(lr.status === 201 && !lr.json?.noHelp, 'A un cliente que sí puede pedir se le sigue ofreciendo ayuda', `${lr.status} ${JSON.stringify(lr.json)}`);
   r = await post('submit', order('+1 829 555 0401', { qty: 3 }));
   check(r.status === 403, 'Encendido: tampoco escribiendo el número de otra forma (+1)', `${r.status}`);
   r = await post('submit', order('829 555 0402'));

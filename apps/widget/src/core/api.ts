@@ -26,7 +26,8 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url(path), { ...init, headers: { ...headers, ...((init?.headers as Record<string, string>) ?? {}) } });
   if (!res.ok) {
     const body = await res.json().catch(() => ({ message: 'Error de red' }));
-    throw new ApiError(res.status, (body as { message?: string }).message ?? 'Error');
+    const b = body as { message?: string; code?: string };
+    throw new ApiError(res.status, b.message ?? 'Error', b.code);
   }
   return res.json() as Promise<T>;
 }
@@ -52,7 +53,8 @@ function loadConfig(productId: string, variantId: string): Promise<WidgetConfig>
 }
 
 export class ApiError extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
+  /** `code: 'blocked'` = este cliente no puede pedir (no se le ofrece «¿Necesitas ayuda?»). */
+  constructor(readonly status: number, message: string, readonly code?: string) { super(message); }
 }
 
 export const api = {
@@ -119,10 +121,17 @@ export const api = {
     void fetch(url('/track'), { method: 'POST', headers: { 'Content-Type': DIRECT ? 'text/plain;charset=UTF-8' : 'application/json' }, body, keepalive: true });
   },
 
-  /** Pedido abandonado: nombre y WhatsApp apenas el número está completo. Sin esperar respuesta. */
-  lead: (body: LeadRequest) => {
+  /**
+   * Pedido abandonado: nombre y WhatsApp apenas el número está completo. No
+   * bloquea al cliente. Si la respuesta dice que este número no puede pedir,
+   * avisa (`onNoHelp`) para no mostrarle «¿Necesitas ayuda?».
+   */
+  lead: (body: LeadRequest, onNoHelp?: () => void) => {
     try {
-      void fetch(url('/lead'), { method: 'POST', headers: { 'Content-Type': DIRECT ? 'text/plain;charset=UTF-8' : 'application/json' }, body: JSON.stringify(body), keepalive: true }).catch(() => undefined);
+      void fetch(url('/lead'), { method: 'POST', headers: { 'Content-Type': DIRECT ? 'text/plain;charset=UTF-8' : 'application/json' }, body: JSON.stringify(body), keepalive: true })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: { noHelp?: boolean } | null) => { if (j?.noHelp) onNoHelp?.(); })
+        .catch(() => undefined);
     } catch { /* no bloquea al cliente */ }
   },
 

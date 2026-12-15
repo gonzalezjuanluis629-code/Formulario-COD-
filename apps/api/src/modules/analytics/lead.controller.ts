@@ -1,7 +1,7 @@
 import { Body, Controller, Logger, Post, Req, UseGuards } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import type { Request } from 'express';
-import { LeadRequestSchema, TrackingSettingsSchema, metaMatchKeys, metaUserData, isAcceptedPhone, type LeadRequest } from '@cod/contracts';
+import { LeadRequestSchema, ShopSettingsSchema, TrackingSettingsSchema, metaMatchKeys, metaUserData, isAcceptedPhone, type LeadRequest } from '@cod/contracts';
 import { getCountryProfile } from '@cod/geo';
 import { AppProxyGuard } from '../../shared/guards/app-proxy.guard';
 import { ZodPipe } from '../../shared/zod.pipe';
@@ -11,6 +11,7 @@ import { PrismaService } from '../../infra/prisma/prisma.service';
 import { RedisService } from '../../infra/redis/redis.service';
 import { CryptoService } from '../../shared/crypto/crypto.service';
 import { clientIp } from '../../shared/client-ip';
+import { AntifraudService } from '../antifraud/antifraud.service';
 
 /** Días que se guarda un contacto (Figui lo lee en minutos). */
 const KEEP_DAYS = 3;
@@ -26,7 +27,7 @@ const KEEP_DAYS = 3;
 @UseGuards(AppProxyGuard)
 export class LeadController {
   private readonly log = new Logger(LeadController.name);
-  constructor(private prisma: PrismaService, private redis: RedisService, private crypto: CryptoService) {}
+  constructor(private prisma: PrismaService, private redis: RedisService, private crypto: CryptoService, private antifraud: AntifraudService) {}
 
   @Post()
   async record(@Shop() ctx: ShopContext, @Req() req: Request, @Body(new ZodPipe(LeadRequestSchema)) lead: LeadRequest) {
@@ -36,6 +37,10 @@ export class LeadController {
     // Anti-abuso: la clave del formulario es pública; nadie llena la tabla con números ajenos.
     const ipHash = this.crypto.hash(clientIp(req));
     if (!(await this.redis.allow(this.redis.key(ctx.shopId, 'lead-ip', ipHash), 20, 3600))) return { ok: true };
+    // Si este cliente no puede pedir (bloqueado por la tienda o por Figui), el
+    // formulario no le ofrece «¿Necesitas ayuda?». No se le dice el motivo.
+    const af = ShopSettingsSchema.parse(ctx.settings ?? {}).antifraud;
+    const noHelp = await this.antifraud.cannotOrder(ctx.shopId, { phoneHash: this.crypto.hash(phone), ipHash }, af).catch(() => false);
     const clean = (v: string | undefined, n: number) => (v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
     // El desplegable guarda el código (DO-25): a Figui le llega el nombre de la provincia.
     const profile = getCountryProfile(ctx.countryCode);
@@ -56,7 +61,7 @@ export class LeadController {
     };
     // Una fila por visita (si corrige el número o el nombre, vale lo último).
     const existing = await this.prisma.lead.findUnique({ where: { sessionId: lead.sessionId }, select: { shopId: true } });
-    if (existing && existing.shopId !== ctx.shopId) return { ok: true };
+    if (existing && existing.shopId !== ctx.shopId) return noHelp ? { ok: true, noHelp: true } : { ok: true };
     await this.prisma.lead.upsert({
       where: { sessionId: lead.sessionId },
       update: row,
@@ -68,7 +73,7 @@ export class LeadController {
     if (Math.random() < 0.02) {
       void this.prisma.lead.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - KEEP_DAYS * 86_400_000) } } }).catch(() => undefined);
     }
-    return { ok: true };
+    return noHelp ? { ok: true, noHelp: true } : { ok: true };
   }
 
   /**

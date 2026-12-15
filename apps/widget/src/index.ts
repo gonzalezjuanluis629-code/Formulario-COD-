@@ -581,6 +581,15 @@ export class FormState {
   failedSubmits = 0;
   private failListeners: ((missing: string[]) => void)[] = [];
   onSubmitFail(fn: (missing: string[]) => void): void { this.failListeners.push(fn); }
+  /** Este cliente no puede pedir (bloqueado): no se le muestra «¿Necesitas ayuda?». */
+  noHelp = false;
+  private noHelpListeners: (() => void)[] = [];
+  onNoHelp(fn: () => void): void { this.noHelpListeners.push(fn); }
+  markNoHelp(): void {
+    if (this.noHelp) return;
+    this.noHelp = true;
+    this.noHelpListeners.forEach((fn) => { try { fn(); } catch { /* nunca bloquea */ } });
+  }
   /** `missing`: las claves de los campos que faltaron (vacío si falló el envío). */
   submitFailed(missing: string[] = []): void {
     this.failedSubmits += 1;
@@ -616,7 +625,7 @@ export class FormState {
     clearTimeout(this.leadTimer);
     this.leadTimer = window.setTimeout(() => {
       this.leadSent = key;
-      try { api.lead(body); } catch { /* nunca bloquea */ }
+      try { api.lead(body, () => this.markNoHelp()); } catch { /* nunca bloquea */ }
     }, 1000);
   }
 
@@ -815,6 +824,8 @@ async function submit(root: HTMLElement, config: WidgetConfig, state: FormState)
     errBox.textContent =
       e instanceof ApiError ? e.message : 'No pudimos enviar tu pedido. Inténtalo de nuevo.';
     errBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // No puede pedir (bloqueado): sin «¿Necesitas ayuda?».
+    if (e instanceof ApiError && e.code === 'blocked') state.markNoHelp();
     state.submitFailed();
   }
 }
