@@ -172,6 +172,7 @@ function withStoreLook(fromPage: WidgetConfig['offers'], store: WidgetConfig['of
       badge: p.badge || s.badge,
       title: p.title || s.title,
       subtitle: p.subtitle || s.subtitle,
+      image: p.image || s.image,
     };
   });
 }

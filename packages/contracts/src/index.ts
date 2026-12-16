@@ -614,6 +614,8 @@ export const OfferSchema = z.object({
   subtitle: z.string().default(''),
   /** Cinta destacada, p. ej. «MÁS VENDIDO». Vacío = sin cinta. */
   badge: z.string().default(''),
+  /** Foto de la tarjeta en el diseño «En fila con foto» (https). Vacía = la foto del producto, una por unidad. */
+  image: z.string().max(1000).catch('').default(''),
   /** Precio fijo del paquete (en vez de %). Null = usa discountBps. */
   bundlePriceCents: z.number().int().min(0).nullable().default(null),
   /** Monto fijo que se descuenta al paquete (RD$ 200 menos). 0 = no. */

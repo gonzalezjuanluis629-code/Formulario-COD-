@@ -151,7 +151,13 @@ function shopifyGraphql(body) {
   if (/\border\s*\(\s*id/.test(q)) return { op: 'order', data: { order: orderById(v.id) } };
   if (/codeDiscountNodeByCode/.test(q)) return { op: 'codeDiscountNodeByCode', data: { codeDiscountNodeByCode: null } };
   if (/primaryDomain/.test(q)) return { op: 'shop', data: { shop: { primaryDomain: { url: `https://${SHOP}` } } } };
-  if (/\bnodes\s*\(\s*ids/.test(q)) return { op: 'nodes', data: { nodes: (v.ids || []).map(variantNode) } };
+  if (/\bnodes\s*\(\s*ids/.test(q)) {
+    // El panel pide productos (nombre, precio y fotos); la API, variantes.
+    const node = (id) => (/on Product\b/.test(q) && id === FIX.PRODUCT_GID
+      ? { id, title: FIX.PRODUCT_TITLE, variants: { nodes: [{ price: FIX.PRICE }] }, images: { nodes: [{ url: FIX.IMAGE }, { url: FIX.IMAGE.replace(/\.jpg$/, '-2.jpg') }] } }
+      : variantNode(id));
+    return { op: 'nodes', data: { nodes: (v.ids || []).map(node) } };
+  }
   return null;
 }
 

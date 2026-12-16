@@ -36,7 +36,7 @@ export function renderOffers(host: HTMLElement, config: WidgetConfig, state: For
   // La de 1 unidad: si el comerciante la configuró, se usa; si no, una básica.
   const base: Offer = list.find((o) => o.minQty === 1) ?? {
     id: 'base', type: 'QUANTITY', minQty: 1, discountBps: 0, freeShipping: false, label: '1 unidad',
-    title: '', subtitle: '', badge: '', bundlePriceCents: null, discountCents: 0, productIds: [], preselected: false,
+    title: '', subtitle: '', badge: '', image: '', bundlePriceCents: null, discountCents: 0, productIds: [], preselected: false,
     provinces: { mode: 'all', codes: [] },
     style: { border: 'solid', borderColor: '', bg: '', animation: 'none', animationSpeed: 'normal', badgeColor: '', badgeSide: 'right', badgeTimer: 0 },
   };
@@ -83,8 +83,12 @@ export function renderOffers(host: HTMLElement, config: WidgetConfig, state: For
     if (photo) {
       // Con foto: la foto (una por unidad, hasta 3), «2 UNIDADES», el precio y
       // debajo el ahorro en dinero (o la descripción corta de la oferta).
-      const n = Math.min(Math.max(o.minQty, 1), 3);
-      const pics = img ? `<span class="cod-offer-img cod-offer-img-${n}" aria-hidden="true">${Array.from({ length: n }, () => `<img src="${esc(img)}" alt="" loading="lazy" decoding="async">`).join('')}</span>` : '';
+      // La foto que la tienda eligió para esta tarjeta (una sola); si no, la del
+      // producto repetida una vez por unidad (hasta 3).
+      const own = safeImage(o.image);
+      const n = own ? 1 : Math.min(Math.max(o.minQty, 1), 3);
+      const src = own || img;
+      const pics = src ? `<span class="cod-offer-img cod-offer-img-${n}${own ? ' cod-offer-img-own' : ''}" aria-hidden="true">${Array.from({ length: n }, () => `<img src="${esc(src)}" alt="" loading="lazy" decoding="async">`).join('')}</span>` : '';
       // Sin el espacio de «RD$ 2,950»: en la tarjeta chica cabe en una línea.
       const tight = (c: number) => money(c, cur).replace(/\s+/g, '');
       const line = style.showSave && save > 0 ? `<span class="cod-offer-sv">Ahorras ${tight(full - price)}</span>`

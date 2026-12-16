@@ -1,7 +1,7 @@
 import { fillHelpMessage, helpBannerHtml, helpWhatsappUrl } from "./help-CiDcES4g.js";
-import { renderExitSurvey, renderExitThanks, renderExitGifts } from "./exit-DSzvi1jn.js";
-import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-CQPb_wJp.js";
-import { renderTrigger } from "./trigger-jdhJxudR.js";
+import { renderExitSurvey, renderExitThanks, renderExitGifts } from "./exit-hnH11Pzh.js";
+import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-C31lQIcp.js";
+import { renderTrigger } from "./trigger-Da9YQdIo.js";
 let lastFocus = null;
 let lastSelected = null;
 let lastFormKey = "";
@@ -18,7 +18,7 @@ const PREVIEW_CSS = `
   background:#005bd3;color:#fff;font-size:10px;font-weight:600;padding:1px 6px;border-radius:4px}`;
 const PREVIEW_PRODUCT_IMAGE = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 80"><rect x="6" y="4" width="48" height="72" rx="6" fill="#e8eef8" stroke="#9fb3d1" stroke-width="2"/><rect x="12" y="14" width="36" height="22" rx="3" fill="#4f6b94"/><rect x="12" y="44" width="36" height="5" rx="2" fill="#9fb3d1"/><rect x="12" y="54" width="26" height="5" rx="2" fill="#c3d1e6"/></svg>')}`;
 function renderPreview(host, fields, tokens, opts = {}) {
-  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
   currentOnSelect = opts.onSelect;
   renderTriggerPreview(host, tokens, !!opts.showTrigger);
   const firstTime = !host.shadowRoot;
@@ -56,7 +56,8 @@ ${PREVIEW_CSS}`;
     (_c = opts.addons) != null ? _c : [],
     (_d = opts.unitPriceCents) != null ? _d : 0,
     (_e = opts.shipping) != null ? _e : null,
-    opts.gpsEnabled !== false
+    opts.gpsEnabled !== false,
+    (_f = opts.productImage) != null ? _f : null
   ]);
   let root = shadow.querySelector(".cod-root");
   if (formKey !== lastFormKey || !root) {
@@ -82,7 +83,7 @@ ${PREVIEW_CSS}`;
       layer.className = "cod-root cod-exit-layer";
       shadow.appendChild(layer);
     }
-    const exitKey = JSON.stringify([opts.exit, (_f = opts.unitPriceCents) != null ? _f : 0, (_g = opts.shipping) != null ? _g : null]);
+    const exitKey = JSON.stringify([opts.exit, (_g = opts.unitPriceCents) != null ? _g : 0, (_h = opts.shipping) != null ? _h : null]);
     if (layer.dataset.key !== exitKey) {
       layer.dataset.key = exitKey;
       renderExitPreview(layer, opts.exit, opts);
@@ -110,15 +111,15 @@ ${PREVIEW_CSS}`;
       help.dataset.key = key;
       const msg = fillHelpMessage(opts.help.message, { producto: "Producto de ejemplo", nombre: "Ana", telefono: "809 555 1234", faltan: "Dirección" });
       help.innerHTML = helpBannerHtml(opts.help, helpWhatsappUrl(opts.help.phone || "18095551234", msg));
-      (_h = help.querySelector(".cod-help-x")) == null ? void 0 : _h.addEventListener("click", (e) => e.preventDefault());
+      (_i = help.querySelector(".cod-help-x")) == null ? void 0 : _i.addEventListener("click", (e) => e.preventDefault());
     }
   } else if (help) help.remove();
   if (opts.focus && opts.focus !== lastFocus) {
     const target = root.querySelector(opts.focus === "offers" ? ".cod-offers-slot" : ".cod-addons-slot");
     window.setTimeout(() => target == null ? void 0 : target.scrollIntoView({ block: "center", behavior: "smooth" }), 250);
   }
-  lastFocus = (_i = opts.focus) != null ? _i : null;
-  markSelection(root, fields, (_j = opts.selectedKey) != null ? _j : null);
+  lastFocus = (_j = opts.focus) != null ? _j : null;
+  markSelection(root, fields, (_k = opts.selectedKey) != null ? _k : null);
 }
 function buildForm(root, fields, tokens, opts) {
   var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;

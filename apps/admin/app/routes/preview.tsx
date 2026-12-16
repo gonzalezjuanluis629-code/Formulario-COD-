@@ -51,6 +51,7 @@ const HTML = `<!DOCTYPE html>
         focus: e.data.focus || null,
         exit: e.data.exit || null,
         help: e.data.help || null,
+        productImage: e.data.productImage || null,
         onSelect: (key) => parent.postMessage({ type: 'cod:select', key }, location.origin),
       });
     } catch (err) {

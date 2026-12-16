@@ -7,7 +7,7 @@ import { SavedToast } from '../components/SavedToast';
 import { Link, redirect, useFetcher, useLoaderData } from 'react-router';
 import type { ActionFunctionArgs, LoaderFunctionArgs } from 'react-router';
 import {
-  FieldSchema, LocationConfigSchema, OfferSchema, ShopSettingsSchema, ThemeTokensSchema, type Field, type Offer, type ThemeTokens,
+  AddonSchema, FieldSchema, LocationConfigSchema, OfferSchema, ShopSettingsSchema, ThemeTokensSchema, type Field, type Offer, type ThemeTokens,
 } from '@cod/contracts';
 import { requireShop } from '../lib/shop.server';
 import { pickResources } from '../lib/base';
@@ -15,6 +15,7 @@ import { productInfo } from '../lib/products.server';
 import { newField } from '../lib/defaults';
 import { db } from '../db.server';
 import { Preview } from '../features/builder/Preview';
+import { OfferPhoto } from '../features/offers/OfferPhoto';
 import { FieldSettings } from '../features/builder/FieldSettings';
 import { DesignPanel } from '../features/builder/DesignPanel';
 import { ADDABLE_TYPES, CONTENT_TYPES, FIELD_META, GROUPS } from '../features/builder/fieldMeta';
@@ -89,12 +90,19 @@ function SortableRow({ id, className, children }: { id: string; className: strin
  * Aquí está TODO: datos, títulos, diseño completo, dónde se muestra, precios…
  */
 
-type PriceRow = { qty: string; price: string };
+type PriceRow = { qty: string; price: string; image?: string };
 type Coupon = { id: string | null; code: string; kind: 'PERCENTAGE' | 'FIXED'; value: string };
 type AfterOrder = { title: string; message: string; target: 'none' | 'thankyou' | 'whatsapp'; phone: string; waText: string };
 type ShipDraft = { mode: 'free' | 'paid'; cost: string; freeOver: string };
 type Where = { displayMode: 'EMBEDDED' | 'POPUP'; active: boolean; type: 'ALL' | 'PRODUCT' | 'COLLECTION' | 'TAG' | 'VENDOR'; value: string; label: string };
-type ProductPrices = { id: string; title: string; priceCents: number | null; rows: PriceRow[] };
+type ProductPrices = {
+  id: string; title: string; priceCents: number | null; rows: PriceRow[];
+  /** Fotos del producto en Shopify (para elegir la de cada tarjeta). */
+  images?: string[];
+  /** Foto de la tarjeta «1 unidad» (diseño «En fila con foto»). Vacía = la del producto. */
+  baseImage?: string;
+};
+const httpsOnly = (v: unknown) => (typeof v === 'string' && /^https:\/\/\S+$/i.test(v.trim()) ? v.trim().slice(0, 1000) : '');
 
 const cents = (v: string) => Math.round((Number(String(v).replace(/[^0-9.]/g, '')) || 0) * 100);
 const money = (c: number) => `RD$ ${(c / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
@@ -112,7 +120,14 @@ async function themeFor(shopId: string, themeId: string | null) {
 /** Ofertas que el editor fácil maneja. Las que tienen provincias se editan en «Ofertas» (aquí no se tocan). */
 // Con aspecto propio (colores, animación, temporizador) se edita en «Ofertas» para no perderlo aquí.
 const plainStyle = (o: Offer) => !o.style.bg && !o.style.borderColor && o.style.border === 'solid' && o.style.animation === 'none' && !o.style.badgeTimer && !o.style.badgeColor;
-const isSimple = (o: Offer) => o.productIds.length === 1 && o.bundlePriceCents != null && o.minQty > 1 && o.provinces.mode === 'all' && plainStyle(o);
+// Con título, descripción, cinta, «marcada de inicio» o envío gratis también se
+// edita en «Ofertas» (aquí no hay dónde ponerlos: al guardar se perdían).
+const plainText = (o: Offer) => !o.title && !o.subtitle && !o.badge && !o.preselected && !o.freeShipping;
+const isSimple = (o: Offer) => o.productIds.length === 1 && o.bundlePriceCents != null && o.minQty > 1 && o.provinces.mode === 'all' && plainStyle(o) && plainText(o);
+/** La tarjeta «1 unidad» de un producto que solo lleva su foto (la maneja el editor fácil). */
+const isBasePhoto = (o: Offer) => o.productIds.length === 1 && o.minQty === 1 && o.bundlePriceCents == null && !o.discountBps && !o.discountCents
+  && plainText(o) && o.provinces.mode === 'all' && plainStyle(o);
+const isEasy = (o: Offer) => isSimple(o) || isBasePhoto(o);
 
 export async function loader({ request }: LoaderFunctionArgs) {
   const { shop, admin } = await requireShop(request);
@@ -130,15 +145,26 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const offers = rows.map((r) => ({ row: r, o: OfferSchema.safeParse({ id: r.id, label: r.name, type: 'QUANTITY', ...(r.payload as object) }) }))
     .filter((x) => x.o.success).map((x) => ({ active: x.row.active, o: x.o.data! }));
   const simple = offers.filter((x) => x.active && isSimple(x.o));
-  const ids = [...new Set(simple.map((x) => x.o.productIds[0]!))];
-  const live = await productInfo(shop, admin, ids);
+  const bases = offers.filter((x) => x.active && isBasePhoto(x.o));
+  const ids = [...new Set([...simple, ...bases].map((x) => x.o.productIds[0]!))];
+  // Las demás ofertas activas (las de «Ofertas y descuentos»): también salen en la vista previa.
+  const others = offers.filter((x) => x.active && !isEasy(x.o)).map((x) => x.o);
+  const otherIds = [...new Set(others.flatMap((o) => o.productIds))];
+  const live = await productInfo(shop, admin, [...new Set([...ids, ...otherIds])]);
   const products: ProductPrices[] = ids.map((id) => ({
     id,
     title: live.get(id)?.title ?? 'Producto',
     priceCents: live.get(id)?.priceCents ?? null,
+    images: live.get(id)?.images ?? [],
+    // La tarjeta de 1 unidad que solo lleva su foto (si hay una de «Ofertas y descuentos», va con las demás).
+    baseImage: bases.find((x) => x.o.productIds[0] === id)?.o.image ?? '',
     rows: simple.filter((x) => x.o.productIds[0] === id).sort((a, b) => a.o.minQty - b.o.minQty)
-      .map((x) => ({ qty: String(x.o.minQty), price: String((x.o.bundlePriceCents ?? 0) / 100) })),
+      .map((x) => ({ qty: String(x.o.minQty), price: String((x.o.bundlePriceCents ?? 0) / 100), image: x.o.image })),
   }));
+  const addonRows = await db.offer.findMany({ where: { shopId: shop.id, active: true, type: { in: ['UPSELL', 'ORDER_BUMP', 'DOWNSELL'] } }, orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }] }).catch(() => []);
+  const previewAddons = addonRows.map((r) => AddonSchema.safeParse({ id: r.id, ...(r.payload as object) })).filter((x) => x.success).map((x) => x.data!);
+  const previewProducts = Object.fromEntries([...live].map(([id, v]) => [id, { title: v.title, priceCents: v.priceCents, image: v.images[0] ?? null }]));
+  const productImages = Object.fromEntries([...live].map(([id, v]) => [id, v.images]));
   const st = ShopSettingsSchema.parse(shop.settings ?? {});
   const discounts = await db.discount.findMany({ where: { shopId: shop.id, type: { in: ['PERCENTAGE', 'FIXED'] } }, orderBy: { name: 'asc' } });
   const coupons: Coupon[] = discounts
@@ -162,7 +188,9 @@ export async function loader({ request }: LoaderFunctionArgs) {
     fields: ((version?.schema as Field[] | undefined) ?? []).slice().sort((a, b) => a.order - b.order),
     tokens: ThemeTokensSchema.parse(theme.tokens ?? {}),
     products,
-    advancedOffers: offers.filter((x) => x.active && !isSimple(x.o)).length,
+    advancedOffers: others.length,
+    // Para la vista previa: las ofertas de «Ofertas y descuentos», los extras y los productos.
+    previewOffers: others, previewAddons, previewProducts, productImages,
     shipping: { defaultShippingCents: st.defaultShippingCents, freeShippingOverCents: st.freeShippingOverCents, codFeeCents: st.codFeeCents },
     // Dirección: con «Usar mi ubicación» en el mapa, o solo escribirla.
     locMode: (LocationConfigSchema.parse((shop.settings as { location?: unknown } | null)?.location ?? {}).gpsEnabled ? 'map' : 'manual') as LocMode,
@@ -195,6 +223,8 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result> {
     tokens: unknown;
     where?: Where;
     products: ProductPrices[];
+    /** Fotos de las tarjetas de «Ofertas y descuentos» (id de la oferta → enlace; vacío = la del producto). */
+    otherImages?: Record<string, string>;
     ship?: ShipDraft;
     coupons?: Coupon[];
     after?: AfterOrder;
@@ -252,9 +282,12 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result> {
     }
   }
   const existing = await db.offer.findMany({ where: { shopId: shop.id, type: 'QUANTITY' } });
+  const advancedBase = (productId: string) => existing.map((row) => ({ row, p: OfferSchema.safeParse({ id: row.id, label: row.name, type: 'QUANTITY', ...(row.payload as object) }) }))
+    .filter((x) => x.p.success && x.row.active && !isEasy(x.p.data) && x.p.data.minQty === 1 && x.p.data.productIds.includes(productId))
+    .map((x) => ({ row: x.row, o: x.p.data! }))[0];
   const toDelete = existing.filter((r) => {
     const o = OfferSchema.safeParse({ id: r.id, label: r.name, type: 'QUANTITY', ...(r.payload as object) });
-    return o.success && r.active && isSimple(o.data);
+    return o.success && r.active && isEasy(o.data);
   }).map((r) => r.id);
   await db.$transaction([
     db.offer.deleteMany({ where: { id: { in: toDelete }, shopId: shop.id } }),
@@ -266,10 +299,29 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result> {
           payload: {
             minQty: qty, discountBps: 0, freeShipping: false, title: '', subtitle: '', badge: '',
             bundlePriceCents: cents(r.price), preselected: false, discountCents: 0,
-            productIds: [p.id], productTitles: [p.title],
+            productIds: [p.id], productTitles: [p.title], image: httpsOnly(r.image),
           },
         },
       });
+    })),
+    // Fotos de las tarjetas de «Ofertas y descuentos» (solo se cambia la foto).
+    ...existing.flatMap((row) => {
+      const want = body.otherImages?.[row.id];
+      if (typeof want !== 'string') return [];
+      const o = OfferSchema.safeParse({ id: row.id, label: row.name, type: 'QUANTITY', ...(row.payload as object) });
+      if (!o.success || isEasy(o.data) || o.data.image === httpsOnly(want)) return [];
+      return [db.offer.update({ where: { id: row.id }, data: { payload: { ...(row.payload as object), image: httpsOnly(want) } } })];
+    }),
+    // La tarjeta «1 unidad» que solo lleva la foto (si no hay una de «Ofertas y descuentos»).
+    ...body.products.filter((p) => httpsOnly(p.baseImage) && !advancedBase(p.id)).map((p) => db.offer.create({
+      data: {
+        shopId: shop.id, name: '1 unidad', type: 'QUANTITY', priority: 1, active: true,
+        payload: {
+          minQty: 1, discountBps: 0, freeShipping: false, title: '', subtitle: '', badge: '',
+          bundlePriceCents: null, preselected: false, discountCents: 0,
+          productIds: [p.id], productTitles: [p.title], image: httpsOnly(p.baseImage),
+        },
+      },
     })),
   ]);
 
@@ -410,6 +462,7 @@ export default function EditorFacil() {
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [products, setProducts] = useState<ProductPrices[]>(data.products);
+  const [otherImages, setOtherImages] = useState<Record<string, string>>(() => Object.fromEntries(data.previewOffers.map((o) => [o.id, o.image ?? ''])));
   const [ship, setShip] = useState<ShipDraft>(data.ship);
   const [coupons, setCoupons] = useState<Coupon[]>(data.coupons);
   const [after, setAfter] = useState<AfterOrder>(data.after);
@@ -469,7 +522,8 @@ export default function EditorFacil() {
     const p = picked?.[0];
     if (!p || products.some((x) => x.id === p.id)) return;
     const price = p.variants?.[0]?.price;
-    setProducts((l) => [...l, { id: p.id, title: p.title, priceCents: price ? cents(price) : null, rows: [{ qty: '2', price: '' }, { qty: '3', price: '' }] }]);
+    const images = (p.images ?? []).map((i: { originalSrc?: string; url?: string }) => i.originalSrc || i.url || '').filter((u: string) => /^https:\/\//.test(u));
+    setProducts((l) => [...l, { id: p.id, title: p.title, priceCents: price ? cents(price) : null, images, baseImage: '', rows: [{ qty: '2', price: '' }, { qty: '3', price: '' }] }]);
     touch();
   };
   const setRow = (pi: number, ri: number, p: Partial<PriceRow>) => {
@@ -478,19 +532,56 @@ export default function EditorFacil() {
   };
 
   const save = () => fetcher.submit(
-    { data: JSON.stringify({ fields, tokens: tok, where, products, ship, coupons, after, locMode, blockBlacklist, blockLowDelivery, blockMediumDelivery, blockFewHistory }) },
+    { data: JSON.stringify({ fields, tokens: tok, where, products, ship, coupons, after, locMode, blockBlacklist, blockLowDelivery, blockMediumDelivery, blockFewHistory, otherImages }) },
     { method: 'post' },
   );
 
   // Vista previa con lo que se está editando ahora mismo.
   const pvTokens = tok;
+  // Producto de la vista previa: el primero con precios aquí; si no hay, el de
+  // la primera oferta de «Ofertas y descuentos».
   const pvProduct = products[0];
-  const pvOffers = useMemo<Offer[]>(() => (pvProduct?.rows ?? []).filter((r) => parseInt(r.qty, 10) >= 2 && cents(r.price) > 0).map((r) => {
-    const q = parseInt(r.qty, 10);
-    return { id: `pv-${q}`, type: 'QUANTITY', minQty: q, discountBps: 0, discountCents: 0, bundlePriceCents: cents(r.price), freeShipping: false,
-      label: `${q} unidades`, title: '', subtitle: '', badge: '', preselected: false, productIds: [], provinces: { mode: 'all', codes: [] },
-      style: { border: 'solid', borderColor: '', bg: '', animation: 'none', animationSpeed: 'normal', badgeColor: '', badgeSide: 'right', badgeTimer: 0 } };
-  }), [pvProduct]);
+  const pvId = pvProduct?.id ?? data.previewOffers.find((o) => o.productIds.length)?.productIds[0] ?? null;
+  const pvInfo = pvId ? data.previewProducts[pvId] : undefined;
+  const pvOffers = useMemo<Offer[]>(() => {
+    const look = { border: 'solid', borderColor: '', bg: '', animation: 'none', animationSpeed: 'normal', badgeColor: '', badgeSide: 'right', badgeTimer: 0 } as Offer['style'];
+    const base = { type: 'QUANTITY' as const, discountBps: 0, discountCents: 0, freeShipping: false, title: '', subtitle: '', badge: '', preselected: false, productIds: [] as string[], provinces: { mode: 'all' as const, codes: [] as string[] }, style: look };
+    const easy: Offer[] = (pvProduct?.rows ?? []).filter((r) => parseInt(r.qty, 10) >= 2 && cents(r.price) > 0).map((r) => {
+      const q = parseInt(r.qty, 10);
+      return { ...base, id: `pv-${q}`, minQty: q, bundlePriceCents: cents(r.price), label: `${q} unidades`, image: r.image ?? '' };
+    });
+    // Las de «Ofertas y descuentos» de ese producto (o de todos); las de aquí mandan en la misma cantidad.
+    const others = data.previewOffers.filter((o) => (!o.productIds.length || (pvId && o.productIds.includes(pvId))) && !easy.some((e) => e.minQty === o.minQty))
+      // Con la foto que se esté eligiendo aquí.
+      .map((o) => ({ ...o, image: otherImages[o.id] ?? o.image }));
+    if (pvProduct?.baseImage && !others.some((o) => o.minQty === 1)) easy.push({ ...base, id: 'pv-1', minQty: 1, bundlePriceCents: null, label: '1 unidad', image: pvProduct.baseImage });
+    return [...easy, ...others].sort((a, b) => a.minQty - b.minQty);
+  }, [pvProduct, pvId, data.previewOffers, otherImages]);
+
+  // «Foto de cada tarjeta»: por producto, todas sus tarjetas (las de aquí y las de «Ofertas y descuentos»).
+  type PhotoCard = { key: string; qty: number; label: string; value: string; onChange: (u: string) => void };
+  const photoGroups = useMemo(() => {
+    const ids = [...new Set([...products.map((p) => p.id), ...data.previewOffers.flatMap((o) => o.productIds)])];
+    const label = (o: Offer) => o.title || (o.minQty === 1 ? '1 unidad' : `${o.minQty} unidades`);
+    const otherCard = (o: Offer): PhotoCard => ({ key: o.id, qty: o.minQty, label: label(o), value: otherImages[o.id] ?? '', onChange: (u) => { setOtherImages((m) => ({ ...m, [o.id]: u })); touch(); } });
+    const groups = ids.map((id) => {
+      const pi = products.findIndex((p) => p.id === id);
+      const p = pi >= 0 ? products[pi] : null;
+      const others = data.previewOffers.filter((o) => o.productIds.includes(id));
+      const cards: PhotoCard[] = others.map(otherCard);
+      if (p && !others.some((o) => o.minQty === 1)) {
+        cards.push({ key: `${id}-1`, qty: 1, label: '1 unidad', value: p.baseImage ?? '', onChange: (u) => { setProducts((l) => l.map((x, i) => (i !== pi ? x : { ...x, baseImage: u }))); touch(); } });
+      }
+      p?.rows.forEach((r, ri) => {
+        if (parseInt(r.qty, 10) >= 2) cards.push({ key: `${id}-r${ri}`, qty: parseInt(r.qty, 10), label: `${r.qty} unidades`, value: r.image ?? '', onChange: (u) => setRow(pi, ri, { image: u }) });
+      });
+      const info = data.previewProducts[id];
+      return { id, title: p?.title ?? info?.title ?? 'Producto', images: p?.images?.length ? p.images : info ? (data.productImages[id] ?? []) : [], cards: cards.sort((a, b) => a.qty - b.qty) };
+    }).filter((g) => g.cards.length);
+    const forAll = data.previewOffers.filter((o) => !o.productIds.length);
+    if (forAll.length) groups.push({ id: 'all', title: 'Todos los productos', images: [...new Set(Object.values(data.productImages).flat())], cards: forAll.map(otherCard).sort((a, b) => a.qty - b.qty) });
+    return groups;
+  }, [products, otherImages, data.previewOffers, data.previewProducts, data.productImages]);
 
   return (
     <Frame>
@@ -784,6 +875,18 @@ export default function EditorFacil() {
               <button type="button" role="radio" aria-checked={offerLayout === 'row'} className={offerLayout === 'row' ? 'on' : ''} onClick={() => { setOfferLayout('row'); touch(); }}>En fila (más compacto)</button>
               <button type="button" role="radio" aria-checked={offerLayout === 'photo'} className={offerLayout === 'photo' ? 'on' : ''} onClick={() => { setOfferLayout('photo'); touch(); }}>En fila con foto</button>
             </div>
+            {offerLayout === 'photo' && (
+              <>
+                <p className="ef-hint">Elige la foto de cada tarjeta. Si no eliges una, sale la foto principal del producto (una por unidad).</p>
+                {photoGroups.length === 0 && <p className="ef-hint">Todavía no tienes ofertas por cantidad: pon los precios arriba y aquí eliges sus fotos.</p>}
+                {photoGroups.map((g) => (
+                  <div key={g.id} className="ef-photos">
+                    <span className="ef-label">Fotos de las tarjetas · {g.title}</span>
+                    {g.cards.map((c) => <OfferPhoto key={c.key} label={c.label} value={c.value} images={g.images} onChange={c.onChange} />)}
+                  </div>
+                ))}
+              </>
+            )}
             <span className="ef-label">Color del contorno de la oferta elegida</span>
             <div className="ef-colors" role="radiogroup" aria-label="Color del contorno de la oferta elegida">
               {OFFER_COLORS.map((c) => (
@@ -937,10 +1040,11 @@ export default function EditorFacil() {
           </button>
         )}
         <div className="ef-preview">
-          <Preview gpsEnabled={locMode === 'map'} fields={fields} tokens={pvTokens} offers={pvOffers} unitPriceCents={pvProduct?.priceCents ?? 0}
+          <Preview gpsEnabled={locMode === 'map'} fields={fields} tokens={pvTokens} offers={pvOffers} addons={data.previewAddons}
+            unitPriceCents={pvProduct?.priceCents ?? pvInfo?.priceCents ?? 0} productImage={pvInfo?.image ?? pvProduct?.images?.[0] ?? null}
             shipping={{ ...data.shipping, defaultShippingCents: ship.mode === 'paid' ? cents(ship.cost) : 0, freeShippingOverCents: ship.mode === 'paid' && cents(ship.freeOver) > 0 ? cents(ship.freeOver) : null }}
             showTrigger focus={null}
-            hint={pvProduct ? `Precios de «${pvProduct.title}».` : 'Así lo ve tu cliente.'} />
+            hint={pvId ? `Precios de «${pvProduct?.title ?? pvInfo?.title ?? 'tu producto'}».` : 'Así lo ve tu cliente.'} />
         </div>
       </div>
       {toast && <SavedToast content={toast} onDismiss={() => setToast(null)} />}
@@ -1012,6 +1116,7 @@ const CSS = `
 .ef-pill.on{background:var(--sel-grad);border-color:transparent;color:var(--sel-ink);box-shadow:var(--sel-glow)}
 .ef-pill.big{margin-top:12px;padding:12px 16px;font-size:15px}
 .ef-levtitle{margin:22px 0 0;font-size:15px;font-weight:700}
+.ef-photos{margin-top:12px}
 .ef-levels{display:flex;flex-wrap:wrap;gap:0 10px}
 .ef-level span{display:flex;flex-direction:column;line-height:1.25}
 .ef-level small{font-size:12px;font-weight:500;opacity:.8}

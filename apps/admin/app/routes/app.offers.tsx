@@ -18,12 +18,15 @@ import { IntentButton } from '../components/IntentButton';
 import { Preview } from '../features/builder/Preview';
 import { DEFAULT_FIELDS } from '../lib/defaults';
 import { CardAnimationPicker } from '../features/builder/CardAnimationPicker';
+import { OfferPhoto } from '../features/offers/OfferPhoto';
 import type { CardAnimation } from '../../../widget/src/ui/cardAnimations';
 
 /* ─────────────── Borradores (lo que se edita en pantalla) ─────────────── */
 
 type OfferDraft = {
   id: string; active: boolean; minQty: string; title: string; subtitle: string; badge: string;
+  /** Foto de la tarjeta en el diseño «En fila con foto» (vacía = la del producto). */
+  image: string;
   priceMode: 'bundle' | 'percent' | 'amount' | 'none'; bundlePrice: string; percent: string; amount: string;
   freeShipping: boolean; preselected: boolean;
   /** Aspecto de la tarjeta (como los extras). Sin colores propios = los del diseño. */
@@ -38,7 +41,7 @@ type ProvinceDraft = { provMode: 'all' | 'only' | 'except'; provCodes: string[] 
 /** En qué productos vale una oferta o un cupón. */
 type ProductScopeDraft = { scope: 'all' | 'some'; products: ScopeProduct[] };
 /** priceCents: precio real en Shopify (para la vista previa y los ejemplos). */
-type ScopeProduct = { id: string; title: string; priceCents?: number | null };
+type ScopeProduct = { id: string; title: string; priceCents?: number | null; images?: string[] };
 
 type AddonDraft = {
   id: string; active: boolean; kind: 'ORDER_BUMP' | 'UPSELL' | 'DOWNSELL';
@@ -70,6 +73,7 @@ function toOffer(d: OfferDraft): Offer {
     productIds: d.products.map((p) => p.id),
     freeShipping: d.freeShipping, label: d.title || `${qty} unidades`,
     title: d.title, subtitle: d.subtitle, badge: d.badge, preselected: d.preselected,
+    image: /^https:\/\/\S+$/i.test(d.image.trim()) ? d.image.trim().slice(0, 1000) : '',
     provinces: provincesOf(d),
     style: {
       border: d.customColors ? d.border : 'solid',
@@ -123,7 +127,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const offers: OfferDraft[] = offerRows.map((r) => {
     const o = OfferSchema.parse({ id: r.id, label: r.name, type: 'QUANTITY', ...(r.payload as object) });
     return {
-      id: r.id, active: r.active, minQty: String(o.minQty), title: o.title, subtitle: o.subtitle, badge: o.badge,
+      id: r.id, active: r.active, minQty: String(o.minQty), title: o.title, subtitle: o.subtitle, badge: o.badge, image: o.image,
       priceMode: o.bundlePriceCents != null ? 'bundle' : o.discountCents > 0 ? 'amount' : o.discountBps > 0 ? 'percent' : 'none',
       bundlePrice: fromCents(o.bundlePriceCents), percent: o.discountBps ? String(o.discountBps / 100) : '',
       amount: fromCents(o.discountCents),
@@ -198,7 +202,7 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result | 
         name: o.label, type: 'QUANTITY' as const, priority: o.minQty, active: d.active,
         payload: {
           minQty: o.minQty, discountBps: o.discountBps, freeShipping: o.freeShipping, title: o.title,
-          subtitle: o.subtitle, badge: o.badge, bundlePriceCents: o.bundlePriceCents, preselected: o.preselected,
+          subtitle: o.subtitle, badge: o.badge, image: o.image, bundlePriceCents: o.bundlePriceCents, preselected: o.preselected,
           discountCents: o.discountCents, productIds: o.productIds,
           productTitles: d.products.map((p) => p.title), provinces: o.provinces,
           // Aspecto de la tarjeta (animación, borde, colores, temporizador): sin esto se perdía al guardar.
@@ -335,7 +339,7 @@ export default function Offers() {
     const used = offers.map((o) => parseInt(o.minQty, 10) || 1);
     const qty = Math.max(1, ...used) + (offers.length ? 1 : 1);
     const d: OfferDraft = {
-      id: newId(), active: true, minQty: String(offers.length ? qty : 2), title: '', subtitle: '', badge: '',
+      id: newId(), active: true, minQty: String(offers.length ? qty : 2), title: '', subtitle: '', badge: '', image: '',
       priceMode: 'bundle', bundlePrice: '', percent: '10', amount: '', freeShipping: false, preselected: false,
       scope: 'some', products: [], provMode: 'all', provCodes: [],
       customColors: false, border: 'solid', borderColor: '#4f6b94', bg: '#ffffff', animation: 'none', animationSpeed: 'normal',
@@ -460,6 +464,11 @@ export default function Offers() {
                       </InlineStack>
                       <TextField label="Descripción" value={o.subtitle} autoComplete="off" placeholder="Ej. Ideal para regalar"
                         onChange={(v) => updOffer(o.id, { subtitle: v })} />
+                      {card.layout === 'photo' && (
+                        <OfferPhoto label="Foto de esta tarjeta (diseño «En fila con foto»)" value={o.image}
+                          images={[...new Set(o.products.flatMap((p) => p.images ?? []))]}
+                          onChange={(u) => updOffer(o.id, { image: u })} />
+                      )}
                       <Choice label="Precio" value={o.priceMode} onChange={(v) => updOffer(o.id, { priceMode: v as OfferDraft['priceMode'] })}
                         options={[['bundle', 'Paquete'], ['percent', '% menos'], ['amount', 'Monto fijo'], ['none', 'Normal']]} />
                       {o.priceMode === 'percent' && <Text as="p" variant="bodySm" tone="subdued">{priceHint(o, 'percent')}</Text>}
@@ -899,7 +908,8 @@ function ProductScope({ value, onChange, required = false }: { value: ProductSco
     const p = picked?.[0];
     if (!p || value.products.some((x) => x.id === p.id)) return;
     const price = p.variants?.[0]?.price;
-    onChange({ scope: 'some', products: [...value.products, { id: p.id, title: p.title, priceCents: price ? cents(price) : null }] });
+    const images = (p.images ?? []).map((i: { originalSrc?: string; url?: string }) => i.originalSrc || i.url || '').filter((u: string) => /^https:\/\//.test(u));
+    onChange({ scope: 'some', products: [...value.products, { id: p.id, title: p.title, priceCents: price ? cents(price) : null, images }] });
   };
   return (
     <BlockStack gap="200">
@@ -930,13 +940,14 @@ function ProductScope({ value, onChange, required = false }: { value: ProductSco
   );
 }
 
-function scopeFrom(ids: string[], titles: unknown, live?: Map<string, { title: string; priceCents: number | null }>): ProductScopeDraft {
+function scopeFrom(ids: string[], titles: unknown, live?: Map<string, { title: string; priceCents: number | null; images?: string[] }>): ProductScopeDraft {
   const t = Array.isArray(titles) ? titles : [];
   return ids.length
     ? { scope: 'some', products: ids.map((id, i) => ({
         id,
         title: live?.get(id)?.title ?? (typeof t[i] === 'string' && t[i] ? String(t[i]) : 'Producto'),
         priceCents: live?.get(id)?.priceCents ?? null,
+        images: live?.get(id)?.images ?? [],
       })) }
     : { scope: 'all', products: [] };
 }

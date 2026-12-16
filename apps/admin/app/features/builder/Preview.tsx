@@ -15,6 +15,7 @@ const EMPTY_A: Addon[] = [];
 export function Preview({
   fields, tokens, selectedKey = null, onSelect, showTrigger = false, offers = EMPTY_O, addons = EMPTY_A, unitPriceCents = 0,
   hint = 'Haz clic en un campo de la vista previa para editarlo.', focus = null, shipping = null, exit = null, help = null, gpsEnabled = true,
+  productImage = null,
 }: {
   fields: Field[];
   tokens: ThemeTokens;
@@ -34,12 +35,14 @@ export function Preview({
   help?: HelpBanner | null;
   /** false = sin «Usar mi ubicación» (solo escribir la dirección). */
   gpsEnabled?: boolean;
+  /** Foto del producto (para las ofertas «En fila con foto»). */
+  productImage?: string | null;
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const dark = useCodDark();
   const [device, setDevice] = useState<'mobile' | 'desktop'>('mobile');
-  const latest = useRef({ fields, tokens, selectedKey, showTrigger, offers, addons, unitPriceCents, focus, shipping, exit, help, gpsEnabled });
-  latest.current = { fields, tokens, selectedKey, showTrigger, offers, addons, unitPriceCents, focus, shipping, exit, help, gpsEnabled };
+  const latest = useRef({ fields, tokens, selectedKey, showTrigger, offers, addons, unitPriceCents, focus, shipping, exit, help, gpsEnabled, productImage });
+  latest.current = { fields, tokens, selectedKey, showTrigger, offers, addons, unitPriceCents, focus, shipping, exit, help, gpsEnabled, productImage };
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
@@ -59,7 +62,7 @@ export function Preview({
     return () => window.removeEventListener('message', onMessage);
   }, [post]);
 
-  useEffect(() => { post(); }, [dark, fields, tokens, selectedKey, showTrigger, offers, addons, unitPriceCents, focus, shipping, exit, help, gpsEnabled, post]);
+  useEffect(() => { post(); }, [dark, fields, tokens, selectedKey, showTrigger, offers, addons, unitPriceCents, focus, shipping, exit, help, gpsEnabled, productImage, post]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
