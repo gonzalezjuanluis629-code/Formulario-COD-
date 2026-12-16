@@ -94,21 +94,28 @@ export function renderOffers(host: HTMLElement, config: WidgetConfig, state: For
       const line = style.showSave && save > 0 ? `<span class="cod-offer-sv">Ahorras ${tight(full - price)}</span>`
         : o.subtitle ? `<span class="cod-offer-sub">${esc(o.subtitle)}</span>`
           : o.freeShipping ? '<span class="cod-offer-sv">Envío gratis</span>' : '';
+      // Las rayas que caminan no van con este diseño (parecían un borde roto):
+      // esa tarjeta late suave en su lugar (el brillo alrededor se confundía con la elegida).
+      const phAnim = st?.animation === 'march' || st?.animation === 'glow' ? ' cod-card cod-card-anim-pulse' : anim;
+      // El visto va fuera del botón: así ninguna animación (el brillo recorta los lados) lo corta.
       return `
-    <button type="button" class="cod-offer cod-offer-ph${ribbon ? ' cod-offer-has-badge' : ''}${anim}" role="radio"
+    <span class="cod-offer-cell">
+    <button type="button" class="cod-offer cod-offer-ph${ribbon ? ' cod-offer-has-badge' : ''}${phAnim}" role="radio"
       aria-checked="${o.minQty === state.qty}" data-qty="${o.minQty}" data-offer="${esc(o.id)}" style="${cardVars(o)}">
-      ${st?.animation === 'march' ? marchSvg('cod-card') : ''}
       ${ribbonHtml}
-      <span class="cod-offer-tick" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4 8.4 6.8 11 12 5.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       <span class="cod-offer-body">
-        ${pics}
-        <span class="cod-offer-info">
-          <b class="cod-offer-q">${esc(title)}</b>
-          ${unit > 0 ? `<b class="cod-offer-p">${tight(price)}</b>` : ''}
-          ${line}
+        <span class="cod-offer-row">
+          ${pics}
+          <span class="cod-offer-info">
+            <b class="cod-offer-q">${esc(title)}</b>
+            ${unit > 0 ? `<b class="cod-offer-p">${tight(price)}</b>` : ''}
+            ${line}
+          </span>
         </span>
       </span>
-    </button>`;
+    </button>
+    <span class="cod-offer-tick" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4 8.4 6.8 11 12 5.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    </span>`;
     }
     if (row) {
       // En fila: sin el círculo de selección (la marca el contorno), y el ahorro
