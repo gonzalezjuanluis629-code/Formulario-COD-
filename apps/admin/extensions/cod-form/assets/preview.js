@@ -1,7 +1,7 @@
 import { fillHelpMessage, helpBannerHtml, helpWhatsappUrl } from "./help-CiDcES4g.js";
-import { renderExitSurvey, renderExitThanks, renderExitGifts } from "./exit-CrWz-uWY.js";
-import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-JqlqV4mF.js";
-import { renderTrigger } from "./trigger-CZLOs3T5.js";
+import { renderExitSurvey, renderExitThanks, renderExitGifts } from "./exit-DSzvi1jn.js";
+import { C as CSS, t as tokensToCss, F as FormState, q as quote, r as renderForm } from "./index-CQPb_wJp.js";
+import { renderTrigger } from "./trigger-jdhJxudR.js";
 let lastFocus = null;
 let lastSelected = null;
 let lastFormKey = "";
@@ -16,6 +16,7 @@ const PREVIEW_CSS = `
 .cod-static .cod-field{animation:none}
 .cod-field.cod-selected::before{content:attr(data-label);position:absolute;top:-9px;right:6px;z-index:2;
   background:#005bd3;color:#fff;font-size:10px;font-weight:600;padding:1px 6px;border-radius:4px}`;
+const PREVIEW_PRODUCT_IMAGE = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 80"><rect x="6" y="4" width="48" height="72" rx="6" fill="#e8eef8" stroke="#9fb3d1" stroke-width="2"/><rect x="12" y="14" width="36" height="22" rx="3" fill="#4f6b94"/><rect x="12" y="44" width="36" height="5" rx="2" fill="#9fb3d1"/><rect x="12" y="54" width="26" height="5" rx="2" fill="#c3d1e6"/></svg>')}`;
 function renderPreview(host, fields, tokens, opts = {}) {
   var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
   currentOnSelect = opts.onSelect;
@@ -187,7 +188,8 @@ function buildForm(root, fields, tokens, opts) {
     },
     offers: (_i = opts.offers) != null ? _i : [],
     addons: (_j = opts.addons) != null ? _j : [],
-    product: { variantId: "preview", title: "Producto de ejemplo", unitPriceCents: opts.unitPriceCents || 189e3, image: null }
+    // Sin foto real en la vista previa: una caja de ejemplo (para ver las ofertas «con foto»).
+    product: { variantId: "preview", title: "Producto de ejemplo", unitPriceCents: opts.unitPriceCents || 189e3, image: opts.productImage || PREVIEW_PRODUCT_IMAGE }
   };
   const state = new FormState(config);
   state.captureLeads = false;

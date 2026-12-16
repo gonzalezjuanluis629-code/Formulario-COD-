@@ -1,4 +1,4 @@
-import { m as money } from "./index-JqlqV4mF.js";
+import { m as money } from "./index-CQPb_wJp.js";
 const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeImg = (u) => /^(https:)?\/\//.test(u) ? u : "";
 const VAR = {

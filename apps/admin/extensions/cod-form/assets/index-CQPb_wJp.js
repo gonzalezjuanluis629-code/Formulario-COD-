@@ -4521,9 +4521,10 @@ const ThemeTokensSchema = objectType({
      *  caja de ofertas): el precio de la oferta se aplica igual con la cantidad
      *  que el cliente eligió en la página. */
     showInForm: booleanType().default(true),
-    /** Cómo se ponen las tarjetas: una debajo de otra ('list', como siempre) o
-     *  en una sola fila, más compactas ('row': 1 · 2 · 3 lado a lado). */
-    layout: enumType(["list", "row"]).default("list"),
+    /** Cómo se ponen las tarjetas: una debajo de otra ('list', como siempre),
+     *  en una sola fila, más compactas ('row': 1 · 2 · 3 lado a lado), o en fila
+     *  con la foto del producto ('photo': foto, «2 UNIDADES», precio y ahorro). */
+    layout: enumType(["list", "row", "photo"]).catch("list").default("list"),
     /** Debajo de qué dato del formulario van las tarjetas (clave del campo).
      *  null = arriba de todo (como siempre). Si ese dato ya no existe, arriba. */
     afterField: stringType().max(80).nullable().default(null)
@@ -5543,9 +5544,12 @@ function renderOffers(host, config, state, onChange) {
   if (pre && state.qty === 1 && !state.qtyFromPage && !state.preselectDone) state.qty = pre.minQty;
   state.preselectDone = true;
   const wrap = document.createElement("div");
-  const row = style.layout === "row";
-  wrap.className = `cod-offers${row ? ` cod-offers-row${cards.length > 4 ? " cod-offers-scroll" : ""}` : ""}`;
-  if (row) wrap.style.setProperty("--cod-offer-cols", String(Math.min(cards.length, 4)));
+  const photo = style.layout === "photo";
+  const row = style.layout === "row" || photo;
+  const maxCols = photo ? 3 : 4;
+  wrap.className = `cod-offers${row ? ` cod-offers-row${photo ? " cod-offers-photo" : ""}${cards.length > maxCols ? " cod-offers-scroll" : ""}` : ""}`;
+  if (row) wrap.style.setProperty("--cod-offer-cols", String(Math.min(cards.length, maxCols)));
+  const img = safeImage(config.product.image);
   wrap.setAttribute("role", "radiogroup");
   wrap.setAttribute("aria-label", "Cantidad");
   wrap.innerHTML = cards.map((o) => {
@@ -5557,6 +5561,27 @@ function renderOffers(host, config, state, onChange) {
     const anim = (st == null ? void 0 : st.animation) && st.animation !== "none" ? ` cod-card cod-card-anim-${st.animation}` : "";
     const ribbon = !!(o.badge || (st == null ? void 0 : st.badgeTimer));
     const ribbonHtml = ribbon ? `<span class="cod-offer-ribbon${(st == null ? void 0 : st.badgeSide) === "left" ? " cod-offer-ribbon-left" : ""}"${(st == null ? void 0 : st.badgeColor) ? ` style="background:${cssColor(st.badgeColor)}"` : ""}>${o.badge ? `<span>${esc$1(o.badge)}</span>` : ""}${(st == null ? void 0 : st.badgeTimer) ? `<span class="cod-offer-clock">${o.badge ? "" : "Termina en "}<b data-timer="${st.badgeTimer}" data-key="${esc$1(o.id)}"></b></span>` : ""}</span>` : "";
+    if (photo) {
+      const n = Math.min(Math.max(o.minQty, 1), 3);
+      const pics = img ? `<span class="cod-offer-img cod-offer-img-${n}" aria-hidden="true">${Array.from({ length: n }, () => `<img src="${esc$1(img)}" alt="" loading="lazy" decoding="async">`).join("")}</span>` : "";
+      const tight = (c) => money(c, cur).replace(/\s+/g, "");
+      const line = style.showSave && save > 0 ? `<span class="cod-offer-sv">Ahorras ${tight(full - price)}</span>` : o.subtitle ? `<span class="cod-offer-sub">${esc$1(o.subtitle)}</span>` : o.freeShipping ? '<span class="cod-offer-sv">Envío gratis</span>' : "";
+      return `
+    <button type="button" class="cod-offer cod-offer-ph${ribbon ? " cod-offer-has-badge" : ""}${anim}" role="radio"
+      aria-checked="${o.minQty === state.qty}" data-qty="${o.minQty}" data-offer="${esc$1(o.id)}" style="${cardVars(o)}">
+      ${(st == null ? void 0 : st.animation) === "march" ? marchSvg("cod-card") : ""}
+      ${ribbonHtml}
+      <span class="cod-offer-tick" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4 8.4 6.8 11 12 5.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="cod-offer-body">
+        ${pics}
+        <span class="cod-offer-info">
+          <b class="cod-offer-q">${esc$1(title)}</b>
+          ${unit > 0 ? `<b class="cod-offer-p">${tight(price)}</b>` : ""}
+          ${line}
+        </span>
+      </span>
+    </button>`;
+    }
     if (row) {
       const was = style.showCompare && save > 0 || style.showSave && save > 0 ? `<span class="cod-offer-was">${style.showCompare && save > 0 ? `<s>${money(full, cur)}</s>` : ""}${style.showSave && save > 0 ? `<i>-${save}%</i>` : ""}</span>` : "";
       return `
@@ -5604,6 +5629,10 @@ function renderOffers(host, config, state, onChange) {
     (_b = el.querySelector(".cod-card-march rect")) == null ? void 0 : _b.setAttribute("ry", String(r));
   }));
   wrap.querySelectorAll("[data-timer]").forEach((b) => countdown(b, Number(b.dataset.timer) || 0, `cod-offer-${b.dataset.key}`));
+}
+function safeImage(v) {
+  const s = (v != null ? v : "").trim();
+  return /^https:\/\//i.test(s) || /^data:image\/(png|jpe?g|webp|svg\+xml);/i.test(s) ? s : "";
 }
 function cssColor(v) {
   const c = v.trim();
@@ -5708,7 +5737,7 @@ function renderForm(root, config, state, handlers) {
   if (!below.childElementCount) below.remove();
   if (!top.childElementCount) top.remove();
   if (config.addons.length) {
-    void import("./addons-C40yjbSt.js").then(({ renderAddons }) => {
+    void import("./addons-EY0OkIow.js").then(({ renderAddons }) => {
       renderAddons(root.querySelector(".cod-addons-slot"), config, state, () => update(root, state));
     });
   }
@@ -5737,7 +5766,7 @@ function renderForm(root, config, state, handlers) {
     closed = state.closedAddons.size;
     const slot = root.querySelector(".cod-addons-slot");
     if (!slot || !config.addons.length) return;
-    void import("./addons-C40yjbSt.js").then(({ renderAddons }) => {
+    void import("./addons-EY0OkIow.js").then(({ renderAddons }) => {
       slot.innerHTML = "";
       renderAddons(slot, config, state, () => update(root, state));
     });
@@ -6070,7 +6099,7 @@ function repaintOffers(root, state) {
   }
   const addonsSlot = root.querySelector(".cod-addons-slot");
   if (addonsSlot && config.addons.length) {
-    void import("./addons-C40yjbSt.js").then(({ renderAddons }) => {
+    void import("./addons-EY0OkIow.js").then(({ renderAddons }) => {
       addonsSlot.innerHTML = "";
       renderAddons(addonsSlot, config, state, () => update(root, state));
     });
@@ -6386,6 +6415,77 @@ ${cardAnimationCss("cod-card", ".cod-bump-on,.cod-upsell-on")}
 .cod-offer-was s{color:var(--cod-muted)}
 .cod-offer-was i{font-style:normal;font-weight:800;font-size:9px;padding:1px 5px;border-radius:99px;background:var(--cod-save-bg);color:var(--cod-save-color)}
 .cod-offer-ship{margin-top:2px;font-size:9px;font-weight:700;color:var(--cod-save-color)}
+/* Ofertas «con foto»: tarjetas en fila con la foto del producto, «2 UNIDADES»,
+   el precio grande y el ahorro; la elegida con contorno grueso, fondo suave y
+   un visto en la esquina. Si la tarjeta queda angosta, la foto va arriba. */
+.cod-offers-photo{gap:6px;padding:12px 4px 4px;margin:0 -4px 14px}
+.cod-offers-photo.cod-offers-scroll{grid-auto-columns:minmax(128px,1fr);padding:12px 4px 6px}
+.cod-offers-photo .cod-offer-ph{container-type:inline-size;display:block;
+  padding:9px 6px 9px 5px;text-align:left;border:2px solid transparent;border-radius:calc(var(--cod-radius) + 8px);
+  background:var(--offer-bg,#fff);box-shadow:0 2px 10px -2px rgba(16,24,40,.14),0 1px 2px rgba(16,24,40,.06)}
+.cod-offers-photo .cod-offer-ph.cod-offer-has-badge{padding-top:12px}
+.cod-offers-photo .cod-offer-ph[aria-checked="true"]{border-color:var(--cod-offer-accent);
+  background:color-mix(in srgb,var(--cod-offer-accent) 9%,var(--offer-bg,#fff));
+  box-shadow:var(--cod-offer-glow,0 0 0 4px color-mix(in srgb,var(--cod-offer-accent) 14%,transparent))}
+.cod-offer-tick{position:absolute;top:-7px;right:-6px;z-index:4;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;
+  background:#e6ebe8;border:2px solid #fff;color:transparent;box-shadow:0 1px 3px rgba(16,24,40,.18);transition:background .2s var(--cod-ease)}
+.cod-offer-tick svg{width:12px;height:12px}
+.cod-offer-ph[aria-checked="true"] .cod-offer-tick{background:var(--cod-offer-accent);color:#fff}
+.cod-offer-img{position:relative;flex:0 0 auto;width:34px;height:44px}
+.cod-offer-img img{position:absolute;width:30px;height:40px;object-fit:contain;border-radius:4px;background:#fff;
+  filter:drop-shadow(0 1px 2px rgba(16,24,40,.2))}
+.cod-offer-img-1 img{left:2px;top:2px}
+.cod-offer-img-2 img:nth-child(1){left:0;top:0;width:24px;height:32px}
+.cod-offer-img-2 img:nth-child(2){left:9px;top:11px;width:24px;height:32px}
+.cod-offer-img-3 img{width:20px;height:28px}
+.cod-offer-img-3 img:nth-child(1){left:0;top:0}
+.cod-offer-img-3 img:nth-child(2){left:7px;top:8px}
+.cod-offer-img-3 img:nth-child(3){left:14px;top:16px}
+.cod-offer-body{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:7px;height:100%}
+.cod-offer-info{display:flex;flex-direction:column;align-items:flex-start;min-width:0;line-height:1.12}
+.cod-offers-photo .cod-offer-q{font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--cod-muted);white-space:nowrap}
+.cod-offers-photo .cod-offer-p{font-size:16px;font-weight:900;margin-top:2px;letter-spacing:-.015em;white-space:nowrap}
+.cod-offer-sv,.cod-offer-sub{margin-top:3px;font-size:10px;font-weight:800;color:var(--cod-save-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.cod-offer-sub{font-weight:600;color:var(--cod-muted)}
+.cod-offers-photo .cod-offer-ribbon,.cod-offers-photo .cod-offer-ribbon-left{top:-10px;padding:3px 9px;font-size:9px;line-height:1.35;letter-spacing:.06em}
+@container (max-width: 116px){
+  .cod-offer-body{gap:4px}
+  .cod-offer-img{width:26px;height:36px}
+  .cod-offer-img img{width:24px;height:32px}
+  .cod-offer-img-1 img{left:1px;top:2px}
+  .cod-offer-img-2 img:nth-child(1),.cod-offer-img-2 img:nth-child(2){width:19px;height:26px}
+  .cod-offer-img-2 img:nth-child(2){left:7px;top:10px}
+  .cod-offer-img-3 img{width:16px;height:22px}
+  .cod-offer-img-3 img:nth-child(2){left:5px;top:7px}
+  .cod-offer-img-3 img:nth-child(3){left:10px;top:14px}
+  .cod-offers-photo .cod-offer-q{font-size:9px;letter-spacing:.05em}
+  .cod-offers-photo .cod-offer-p{font-size:14px}
+  .cod-offer-sv,.cod-offer-sub{font-size:9px;white-space:normal;line-height:1.15}
+}
+@container (max-width: 92px){
+  .cod-offer-img{width:20px;height:30px}
+  .cod-offer-img img{width:19px;height:26px}
+  .cod-offer-img-2 img:nth-child(1),.cod-offer-img-2 img:nth-child(2){width:15px;height:21px}
+  .cod-offer-img-2 img:nth-child(2){left:5px;top:9px}
+  .cod-offer-img-3 img{width:13px;height:18px}
+  .cod-offer-img-3 img:nth-child(2){left:3px;top:6px}
+  .cod-offer-img-3 img:nth-child(3){left:7px;top:12px}
+  .cod-offers-photo .cod-offer-q{font-size:8.5px;letter-spacing:.04em}
+  .cod-offers-photo .cod-offer-p{font-size:13px}
+}
+@container (max-width: 81px){
+  .cod-offer-body{flex-direction:column;justify-content:center;gap:4px;text-align:center}
+  .cod-offer-info{align-items:center}
+  .cod-offer-img{width:30px;height:38px}
+  .cod-offer-img img{width:26px;height:34px}
+  .cod-offer-img-2 img:nth-child(1),.cod-offer-img-2 img:nth-child(2){width:20px;height:27px}
+  .cod-offer-img-2 img:nth-child(2){left:9px;top:10px}
+  .cod-offer-img-3 img{width:17px;height:23px}
+  .cod-offer-img-3 img:nth-child(2){left:6px;top:7px}
+  .cod-offer-img-3 img:nth-child(3){left:12px;top:14px}
+  .cod-offers-photo .cod-offer-p{font-size:14px}
+  .cod-offers-photo .cod-offer-ribbon,.cod-offers-photo .cod-offer-ribbon-left{font-size:8px;line-height:1.35;padding:2px 6px;letter-spacing:.03em;max-width:calc(100% + 8px)}
+}
 .cod-addons{display:grid;gap:9px;margin-top:4px}
 .cod-has-tag{margin-top:12px}
 .cod-tag{position:absolute;top:-12px;z-index:3;display:inline-flex;align-items:center;gap:6px;max-width:calc(100% - 24px);
@@ -6553,7 +6653,7 @@ async function mount(opts) {
   root.className = "cod-root";
   shadow.appendChild(root);
   root.innerHTML = `<div class="cod-skeleton"><span></span><span></span><span></span></div>`;
-  if (host.dataset.mode !== "embedded") void import("./trigger-CZLOs3T5.js").catch(() => void 0);
+  if (host.dataset.mode !== "embedded") void import("./trigger-jdhJxudR.js").catch(() => void 0);
   let config;
   try {
     config = await api.config(opts.productId, opts.variantId);
@@ -6621,7 +6721,7 @@ ${config.tokens.customCss}`;
   };
   const mode = isCart ? "popup" : host.dataset.mode === "popup" || host.dataset.mode === "embedded" ? host.dataset.mode : config.displayMode === "POPUP" ? "popup" : "embedded";
   if (mode === "popup") {
-    const { renderTrigger } = await import("./trigger-CZLOs3T5.js");
+    const { renderTrigger } = await import("./trigger-jdhJxudR.js");
     root.innerHTML = "";
     root.classList.add("cod-root-trigger");
     const floating = host.dataset.floating === "true";
@@ -6665,7 +6765,7 @@ function preloadParts(config) {
   if (preloaded) return;
   preloaded = true;
   const go = () => {
-    if (config.addons.length) void import("./addons-C40yjbSt.js").catch(() => void 0);
+    if (config.addons.length) void import("./addons-EY0OkIow.js").catch(() => void 0);
     if (config.fields.some((f) => f.type === "location")) {
       void import("./map-BOUckXBW.js").catch(() => void 0);
       try {
@@ -6987,7 +7087,7 @@ ${config.tokens.customCss}`;
     layer.className = "cod-root cod-exit-layer";
     layer.hidden = true;
     body.insertBefore(layer, formRoot);
-    void import("./exit-CrWz-uWY.js").then(({ createExitFlow }) => {
+    void import("./exit-DSzvi1jn.js").then(({ createExitFlow }) => {
       if (closed) return;
       exitFlow = createExitFlow({
         cfg: exitCfg,

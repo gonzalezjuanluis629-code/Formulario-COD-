@@ -431,9 +431,13 @@ export default function Offers() {
                     {card.showInForm && (
                       <Box paddingBlockStart="300">
                         <Select label="Cómo se ven las tarjetas" value={card.layout ?? 'list'}
-                          options={[{ label: 'Una debajo de otra', value: 'list' }, { label: 'En fila: 1 · 2 · 3 lado a lado (más compacto)', value: 'row' }]}
-                          onChange={(v) => { setCard({ ...card, layout: v === 'row' ? 'row' : 'list' }); setDirty(true); }}
-                          helpText="En fila, todas las ofertas van en una sola línea y el formulario queda más corto." />
+                          options={[
+                            { label: 'Una debajo de otra', value: 'list' },
+                            { label: 'En fila: 1 · 2 · 3 lado a lado (más compacto)', value: 'row' },
+                            { label: 'En fila con la foto del producto', value: 'photo' },
+                          ]}
+                          onChange={(v) => { setCard({ ...card, layout: v === 'row' || v === 'photo' ? v : 'list' }); setDirty(true); }}
+                          helpText="En fila, todas las ofertas van en una sola línea y el formulario queda más corto. Con foto, cada tarjeta lleva la foto del producto (una por unidad), la cantidad, el precio y cuánto ahorra." />
                       </Box>
                     )}
                   </Box>

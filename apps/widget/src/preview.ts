@@ -30,6 +30,8 @@ export interface PreviewOptions {
   exit?: { screen: 'offer' | 'survey' | 'thanks'; config: ExitIntent } | null;
   /** «¿Necesitas ayuda?»: muestra el banner abajo del formulario, como en la tienda. */
   help?: HelpBanner | null;
+  /** Foto del producto para las ofertas «con foto» (sin dato = una caja de ejemplo). */
+  productImage?: string | null;
 }
 
 let lastFocus: string | null = null;
@@ -56,6 +58,9 @@ const PREVIEW_CSS = `
  * Esto es deliberado: una preview que "imita" el formulario acaba mintiendo.
  * Reutilizando el código real, lo que ve el merchant es lo que verá el cliente.
  */
+/** Caja de producto de ejemplo para la vista previa (no hay foto real). */
+const PREVIEW_PRODUCT_IMAGE = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 80"><rect x="6" y="4" width="48" height="72" rx="6" fill="#e8eef8" stroke="#9fb3d1" stroke-width="2"/><rect x="12" y="14" width="36" height="22" rx="3" fill="#4f6b94"/><rect x="12" y="44" width="36" height="5" rx="2" fill="#9fb3d1"/><rect x="12" y="54" width="26" height="5" rx="2" fill="#c3d1e6"/></svg>')}`;
+
 export function renderPreview(host: HTMLElement, fields: Field[], tokens: ThemeTokens, opts: PreviewOptions = {}): void {
   currentOnSelect = opts.onSelect;
   renderTriggerPreview(host, tokens, !!opts.showTrigger);
@@ -187,7 +192,8 @@ function buildForm(root: HTMLElement, fields: Field[], tokens: ThemeTokens, opts
     },
     offers: opts.offers ?? [],
     addons: opts.addons ?? [],
-    product: { variantId: 'preview', title: 'Producto de ejemplo', unitPriceCents: opts.unitPriceCents || 189000, image: null },
+    // Sin foto real en la vista previa: una caja de ejemplo (para ver las ofertas «con foto»).
+    product: { variantId: 'preview', title: 'Producto de ejemplo', unitPriceCents: opts.unitPriceCents || 189000, image: opts.productImage || PREVIEW_PRODUCT_IMAGE },
   };
 
   const state = new FormState(config);

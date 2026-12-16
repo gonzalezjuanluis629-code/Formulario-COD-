@@ -57,9 +57,13 @@ export function renderOffers(host: HTMLElement, config: WidgetConfig, state: For
 
   const wrap = document.createElement('div');
   // En fila: todas en una sola línea (más de 4 se deslizan de lado, sin bajar a otra línea).
-  const row = style.layout === 'row';
-  wrap.className = `cod-offers${row ? ` cod-offers-row${cards.length > 4 ? ' cod-offers-scroll' : ''}` : ''}`;
-  if (row) wrap.style.setProperty('--cod-offer-cols', String(Math.min(cards.length, 4)));
+  // «Con foto»: también en fila, con la foto del producto en cada tarjeta.
+  const photo = style.layout === 'photo';
+  const row = style.layout === 'row' || photo;
+  const maxCols = photo ? 3 : 4;
+  wrap.className = `cod-offers${row ? ` cod-offers-row${photo ? ' cod-offers-photo' : ''}${cards.length > maxCols ? ' cod-offers-scroll' : ''}` : ''}`;
+  if (row) wrap.style.setProperty('--cod-offer-cols', String(Math.min(cards.length, maxCols)));
+  const img = safeImage(config.product.image);
   wrap.setAttribute('role', 'radiogroup');
   wrap.setAttribute('aria-label', 'Cantidad');
 
@@ -76,6 +80,32 @@ export function renderOffers(host: HTMLElement, config: WidgetConfig, state: For
     const anim = st?.animation && st.animation !== 'none' ? ` cod-card cod-card-anim-${st.animation}` : '';
     const ribbon = !!(o.badge || st?.badgeTimer);
     const ribbonHtml = ribbon ? `<span class="cod-offer-ribbon${st?.badgeSide === 'left' ? ' cod-offer-ribbon-left' : ''}"${st?.badgeColor ? ` style="background:${cssColor(st.badgeColor)}"` : ''}>${o.badge ? `<span>${esc(o.badge)}</span>` : ''}${st?.badgeTimer ? `<span class="cod-offer-clock">${o.badge ? '' : 'Termina en '}<b data-timer="${st.badgeTimer}" data-key="${esc(o.id)}"></b></span>` : ''}</span>` : '';
+    if (photo) {
+      // Con foto: la foto (una por unidad, hasta 3), «2 UNIDADES», el precio y
+      // debajo el ahorro en dinero (o la descripción corta de la oferta).
+      const n = Math.min(Math.max(o.minQty, 1), 3);
+      const pics = img ? `<span class="cod-offer-img cod-offer-img-${n}" aria-hidden="true">${Array.from({ length: n }, () => `<img src="${esc(img)}" alt="" loading="lazy" decoding="async">`).join('')}</span>` : '';
+      // Sin el espacio de «RD$ 2,950»: en la tarjeta chica cabe en una línea.
+      const tight = (c: number) => money(c, cur).replace(/\s+/g, '');
+      const line = style.showSave && save > 0 ? `<span class="cod-offer-sv">Ahorras ${tight(full - price)}</span>`
+        : o.subtitle ? `<span class="cod-offer-sub">${esc(o.subtitle)}</span>`
+          : o.freeShipping ? '<span class="cod-offer-sv">Envío gratis</span>' : '';
+      return `
+    <button type="button" class="cod-offer cod-offer-ph${ribbon ? ' cod-offer-has-badge' : ''}${anim}" role="radio"
+      aria-checked="${o.minQty === state.qty}" data-qty="${o.minQty}" data-offer="${esc(o.id)}" style="${cardVars(o)}">
+      ${st?.animation === 'march' ? marchSvg('cod-card') : ''}
+      ${ribbonHtml}
+      <span class="cod-offer-tick" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4 8.4 6.8 11 12 5.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="cod-offer-body">
+        ${pics}
+        <span class="cod-offer-info">
+          <b class="cod-offer-q">${esc(title)}</b>
+          ${unit > 0 ? `<b class="cod-offer-p">${tight(price)}</b>` : ''}
+          ${line}
+        </span>
+      </span>
+    </button>`;
+    }
     if (row) {
       // En fila: sin el círculo de selección (la marca el contorno), y el ahorro
       // como un «-10 %» pequeño al lado del precio tachado: una línea menos.
@@ -129,6 +159,12 @@ export function renderOffers(host: HTMLElement, config: WidgetConfig, state: For
     el.querySelector('.cod-card-march rect')?.setAttribute('ry', String(r));
   }));
   wrap.querySelectorAll<HTMLElement>('[data-timer]').forEach((b) => countdown(b, Number(b.dataset.timer) || 0, `cod-offer-${b.dataset.key}`));
+}
+
+/** Foto del producto: solo https (o una imagen incrustada de la vista previa). */
+function safeImage(v: string | null | undefined): string {
+  const s = (v ?? '').trim();
+  return /^https:\/\//i.test(s) || /^data:image\/(png|jpe?g|webp|svg\+xml);/i.test(s) ? s : '';
 }
 
 /** Solo colores simples (#hex, rgb(), nombres): nada que rompa el atributo style. */

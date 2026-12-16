@@ -253,9 +253,10 @@ export const ThemeTokensSchema = z.object({
      *  caja de ofertas): el precio de la oferta se aplica igual con la cantidad
      *  que el cliente eligió en la página. */
     showInForm: z.boolean().default(true),
-    /** Cómo se ponen las tarjetas: una debajo de otra ('list', como siempre) o
-     *  en una sola fila, más compactas ('row': 1 · 2 · 3 lado a lado). */
-    layout: z.enum(['list', 'row']).default('list'),
+    /** Cómo se ponen las tarjetas: una debajo de otra ('list', como siempre),
+     *  en una sola fila, más compactas ('row': 1 · 2 · 3 lado a lado), o en fila
+     *  con la foto del producto ('photo': foto, «2 UNIDADES», precio y ahorro). */
+    layout: z.enum(['list', 'row', 'photo']).catch('list').default('list'),
     /** Debajo de qué dato del formulario van las tarjetas (clave del campo).
      *  null = arriba de todo (como siempre). Si ese dato ya no existe, arriba. */
     afterField: z.string().max(80).nullable().default(null),
