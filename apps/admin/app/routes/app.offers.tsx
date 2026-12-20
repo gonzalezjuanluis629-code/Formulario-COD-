@@ -347,6 +347,23 @@ export default function Offers() {
     };
     setOffers((l) => [...l, d]); setOpen(d.id); setDirty(true);
   };
+  /**
+   * La tarjeta «1 unidad» sale sola (precio normal). Para cambiarla (título,
+   * descripción, cinta, foto, colores, «marcada de inicio»…) se convierte en una
+   * oferta de 1 unidad de los mismos productos que las demás ofertas.
+   */
+  const editBaseOffer = () => {
+    const seen = new Set<string>();
+    const products = offers.flatMap((o) => o.products).filter((p) => (seen.has(p.id) ? false : (seen.add(p.id), true)));
+    const d: OfferDraft = {
+      id: newId(), active: true, minQty: '1', title: '', subtitle: '', badge: '', image: '',
+      priceMode: 'none', bundlePrice: '', percent: '', amount: '', freeShipping: false, preselected: false,
+      scope: 'some', products, provMode: 'all', provCodes: [],
+      customColors: false, border: 'solid', borderColor: '#4f6b94', bg: '#ffffff', animation: 'none', animationSpeed: 'normal',
+      badgeColor: '', badgeSide: 'right', badgeTimer: '',
+    };
+    setOffers((l) => [d, ...l]); setOpen(d.id); setDirty(true);
+  };
   const addAddon = (chargeType: AddonDraft['chargeType']) => {
     const d: AddonDraft = {
       id: newId(), active: true, kind: 'ORDER_BUMP', chargeType, variantId: '', productTitle: '',
@@ -445,12 +462,18 @@ export default function Offers() {
                       </Box>
                     )}
                   </Box>
+                  {offers.length > 0 && !offers.some((o) => o.minQty.trim() === '1') && (
+                    <Item open={false} onToggle={editBaseOffer} title="1 unidad"
+                      subtitle="Sale sola con el precio normal · toca para editarla" badges={['Automática']}>
+                      {null}
+                    </Item>
+                  )}
                   {[...offers].sort((a, b) => (parseInt(a.minQty, 10) || 0) - (parseInt(b.minQty, 10) || 0)).map((o) => (
                     <Item key={o.id} open={open === o.id} onToggle={() => setOpen(open === o.id ? null : o.id)}
-                      title={o.title || `${o.minQty || '?'} unidades`}
+                      title={o.title || (o.minQty.trim() === '1' ? '1 unidad' : `${o.minQty || '?'} unidades`)}
                       subtitle={`${o.priceMode === 'bundle' && o.bundlePrice ? `Paquete por RD$ ${o.bundlePrice}`
                         : o.priceMode === 'percent' && o.percent ? `${o.percent} % de descuento`
-                        : o.priceMode === 'amount' && o.amount ? `RD$ ${o.amount} de descuento` : 'Sin descuento'}${scopeLabel(o)}`}
+                        : o.priceMode === 'amount' && o.amount ? `RD$ ${o.amount} de descuento` : o.minQty.trim() === '1' ? 'Precio normal' : 'Sin descuento'}${scopeLabel(o)}`}
                       badges={[!o.active && 'Pausada', o.badge, o.preselected && 'Marcada', provinceBadge(o)].filter(Boolean) as string[]}>
                       <InlineStack gap="200" wrap={false}>
                         <div style={{ width: 110 }}>
@@ -458,7 +481,7 @@ export default function Offers() {
                             onChange={(v) => updOffer(o.id, { minQty: v })} />
                         </div>
                         <div style={{ flex: 1 }}>
-                          <TextField label="Título" value={o.title} autoComplete="off" placeholder={`${o.minQty || 2} unidades`}
+                          <TextField label="Título" value={o.title} autoComplete="off" placeholder={o.minQty.trim() === '1' ? '1 unidad' : `${o.minQty || 2} unidades`}
                             onChange={(v) => updOffer(o.id, { title: v })} />
                         </div>
                       </InlineStack>
@@ -520,11 +543,6 @@ export default function Offers() {
                         onDelete={() => { setOffers((l) => l.filter((x) => x.id !== o.id)); setDirty(true); }} />
                     </Item>
                   ))}
-                  {offers.length > 0 && !offers.some((o) => o.minQty === '1') && (
-                    <Text as="p" variant="bodySm" tone="subdued">
-                      La tarjeta «1 unidad» se añade sola. Crea una oferta de 1 unidad si quieres cambiar su texto.
-                    </Text>
-                  )}
                   <Button icon={PlusIcon} onClick={addOffer}>Añadir oferta por cantidad</Button>
                 </BlockStack>
               )}

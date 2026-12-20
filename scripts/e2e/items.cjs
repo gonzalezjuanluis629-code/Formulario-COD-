@@ -84,7 +84,7 @@ async function seedScenario({ offers = [], addons = [] }) {
     const row = await prisma.offer.create({
       data: {
         shopId: SEED.shopId, name: o.title ?? `${o.minQty} unidades`, type: 'QUANTITY', priority: prio--,
-        payload: { minQty: o.minQty, bundlePriceCents: o.bundlePriceCents ?? null, preselected: !!o.preselected, provinces: o.provinces ?? ALL, title: o.title ?? '', badge: o.badge ?? '', subtitle: o.subtitle ?? '', ...(o.style ? { style: o.style } : {}) },
+        payload: { minQty: o.minQty, bundlePriceCents: o.bundlePriceCents ?? null, preselected: !!o.preselected, provinces: o.provinces ?? ALL, title: o.title ?? '', badge: o.badge ?? '', subtitle: o.subtitle ?? '', ...(o.style ? { style: o.style } : {}), ...(o.productIds ? { productIds: o.productIds } : {}) },
       },
     });
     ids[o.key] = row.id;
@@ -456,6 +456,32 @@ async function main() {
       expect: { [FIX.VARIANT_GID]: 3 },
     });
   }
+
+  // Tarjeta «1 unidad» EDITADA desde «Ofertas y descuentos» (título, descripción y
+  // cinta propios, solo para el producto): sale así y el pedido de 1 unidad va al precio normal.
+  await prisma.theme.updateMany({ where: { shopId: SEED.shopId }, data: { tokens: { submit: { priceDisplay: 'total' }, offerCard: { layout: 'list' } } } });
+  await scenario(browser, 'S9b', 'tarjeta de 1 unidad editada', {
+    seed: { offers: [
+      { key: 'o1', minQty: 1, title: '1 camisa', subtitle: 'Para probarla', badge: 'Básica', productIds: [FIX.PRODUCT_GID] },
+      { key: 'o2', minQty: 2, bundlePriceCents: 260000, title: '2 camisas', productIds: [FIX.PRODUCT_GID] },
+    ] },
+    steps: async ({ page, rec, phone }) => {
+      await openForm(page);
+      rec.notes.uno = await page.evaluate(() => {
+        const r = document.querySelector('[data-cod-modal]')?.shadowRoot;
+        const cards = [...(r?.querySelectorAll('.cod-offer') ?? [])];
+        return { n: cards.length, first: (cards[0]?.textContent ?? '').replace(/\s+/g, ' ').trim() };
+      });
+      await fillContact(page, phone);
+      await chooseProvince(page, SD);
+      await fillAddressAndSubmit(page, rec);
+    },
+    ui: (rec) => {
+      const u = rec.notes.uno || {};
+      check(u.n === 2 && /1 camisa/.test(u.first) && /Para probarla/.test(u.first) && /Básica/.test(u.first), 'S9b: la tarjeta de 1 unidad sale con el título, la descripción y la cinta que se le pusieron', JSON.stringify(u));
+    },
+    expect: { [FIX.VARIANT_GID]: 1 },
+  });
 
   // Caja de ofertas del TEMA con «2 unidades» marcada: las tarjetas del formulario
   // salen también («hermanas»), empiezan en 2 y el cliente la cambia a 3.
