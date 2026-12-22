@@ -4,6 +4,8 @@ import { tokensToCss } from './core/theme';
 import { validateField, isVisible } from './core/validate';
 import { renderForm } from './ui/form';
 import { CSS } from './ui/styles';
+import { quote as localQuote } from '@cod/pricing';
+import { provinceAllows } from './core/province';
 
 /**
  * Punto de entrada del widget COD.
@@ -556,7 +558,10 @@ export class FormState {
   quote: QuoteResponse | null = null;
   /** Quién cotiza: la API en la tienda; un cálculo local en la vista previa del panel. */
   quoter: (r: QuoteInput) => Promise<QuoteResponse> = (r) => api.quote(r);
-  private quoteListeners: ((q: QuoteResponse) => void)[] = [];
+  private quoteListeners: ((q: QuoteResponse | null) => void)[] = [];
+  /** La cotización mostrada es un cálculo del navegador (la del servidor viene en camino). */
+  quoteEstimated = false;
+  private quoteRetries = 0;
   private quoteKey = '';
   private quoteTimer = 0;
   readonly startedAt = Date.now();
@@ -626,7 +631,41 @@ export class FormState {
     }
   }
 
-  onQuote(fn: (q: QuoteResponse) => void) { this.quoteListeners.push(fn); }
+  onQuote(fn: (q: QuoteResponse | null) => void) { this.quoteListeners.push(fn); }
+
+  /**
+   * El precio de lo elegido AHORA, calculado en el navegador con las mismas reglas
+   * que el servidor (@cod/pricing): así el botón y el resumen cambian al instante
+   * al tocar otra tarjeta, también con la red lenta del celular. Antes seguían
+   * mostrando el precio de la tarjeta anterior (p. ej. «RD$ 2,950» con «1 unidad»
+   * marcada) hasta que llegaba la respuesta, o para siempre si la red fallaba.
+   * null si no se puede calcular igual que el servidor (cupón, regalo, carrito…):
+   * entonces no se muestra precio hasta que responda.
+   */
+  private estimate(input: QuoteInput): QuoteResponse | null {
+    if (this.cart || input.exitGift || input.discountCode || !(this.unitPriceCents > 0)) return null;
+    const st = this.config.settings;
+    const province = input.province;
+    let addonsCents = 0;
+    for (const a of this.acceptedAddons) {
+      const c = this.config.addons.find((x) => x.id === a.id);
+      if (!c || !(c.priceCents > 0)) return null;
+      if (!provinceAllows(c.provinces, province)) continue; // el servidor no lo cobra en esa provincia
+      addonsCents += c.priceCents * c.qty;
+    }
+    return localQuote({
+      qty: input.qty,
+      unitPriceCents: this.unitPriceCents,
+      currency: st.currency,
+      offers: this.config.offers.filter((o) => provinceAllows(o.provinces, province)),
+      defaultShippingCents: st.defaultShippingCents,
+      freeShippingOverCents: st.freeShippingOverCents,
+      provinceShippingCents: province && st.shippingByProvince?.[province] != null ? st.shippingByProvince[province]! : null,
+      codFeeCents: st.codFeeCents,
+      discount: null,
+      addonsCents,
+    });
+  }
 
   onQtyChange(fn: (q: number) => void) { this.qtyListeners.push(fn); }
 
@@ -678,6 +717,12 @@ export class FormState {
     if (key === this.quoteKey) return;
     this.quoteKey = key;
     window.clearTimeout(this.quoteTimer);
+    // Lo que se ve cambia YA: el cálculo del navegador, o nada si no se puede
+    // calcular (nunca el precio de lo que el cliente ya no tiene elegido).
+    const est = this.estimate(this.quoteInput());
+    this.quote = est;
+    this.quoteEstimated = !!est;
+    this.quoteListeners.forEach((fn) => fn(est));
     this.quoteTimer = window.setTimeout(() => {
       // Solo vale la respuesta de la ÚLTIMA cotización: en el móvil pueden llegar
       // desordenadas y el botón mostraría un total viejo (p. ej. con un extra ya quitado).
@@ -686,6 +731,8 @@ export class FormState {
       this.quoter(input)
         .then((q) => {
           if (seq !== this.quoteSeq) return;
+          this.quoteRetries = 0;
+          this.quoteEstimated = false;
           // Un extra marcado que el servidor ya no cobra se quita a la vista: el
           // cliente nunca cree que lleva algo que no va en el pedido.
           if (Array.isArray(q.addonIds)) {
@@ -694,7 +741,13 @@ export class FormState {
           this.quote = q;
           this.quoteListeners.forEach((fn) => fn(q));
         })
-        .catch(() => { if (seq === this.quoteSeq) this.quoteKey = ''; /* el precio es informativo: nunca bloquea */ });
+        .catch(() => {
+          // El precio es informativo: nunca bloquea. Se queda el cálculo del
+          // navegador (o nada) y se reintenta un par de veces.
+          if (seq !== this.quoteSeq) return;
+          this.quoteKey = '';
+          if (this.quoteRetries++ < 3) window.setTimeout(() => { if (seq === this.quoteSeq) this.requestQuote(); }, 1500 * this.quoteRetries);
+        });
     }, 120);
   }
 

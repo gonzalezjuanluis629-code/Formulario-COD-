@@ -243,6 +243,14 @@ async function scenario(browser, id, title, opts) {
     check(rec.lastQuote.totalCents === sub.totals.totalCents, `${id}: el total del botón es el que se cobra`,
       `botón (última /quote) RD$${rec.lastQuote.totalCents / 100} · cobrado RD$${sub.totals.totalCents / 100}`);
   }
+  // Y lo que DE VERDAD decía el botón en la pantalla (no solo la última respuesta):
+  // nunca el precio de otra tarjeta.
+  const shown = rec.beforeSubmit?.price ? rec.beforeSubmit.price.replace(/[^0-9]/g, '') : '';
+  if (shown) {
+    const t = sub.totals.totalCents;
+    const want = t % 100 === 0 ? String(t / 100) : String(t);
+    check(shown === want, `${id}: el precio que se veía en el botón es el que se cobra`, `en pantalla «${rec.beforeSubmit.price.trim()}» · cobrado RD$${t / 100}`);
+  }
   if (rec.pageErrors.length) check(false, `${id}: sin errores de JavaScript`, rec.pageErrors.join(' | '));
 }
 
@@ -490,6 +498,59 @@ async function main() {
     });
     fs.writeFileSync(boxFile, '[]');
   }
+
+  // Red lenta del celular: la cotización tarda 3 s (y luego una falla). Con la de 2
+  // marcada de inicio, al tocar «1 unidad» el botón y el resumen deben decir YA el
+  // precio de 1 (antes seguían diciendo el de 2 hasta que llegaba la respuesta, o
+  // para siempre si fallaba: el cliente creía que 1 unidad costaba más).
+  await scenario(browser, 'S4g', 'red lenta: el precio cambia al instante al elegir 1', {
+    seed: { offers: [{ key: 'o2', minQty: 2, bundlePriceCents: 260000, preselected: true }] },
+    steps: async ({ page, rec, phone }) => {
+      await prisma.theme.updateMany({ where: { shopId: SEED.shopId }, data: { tokens: { submit: { priceDisplay: 'total' }, orderSummary: { show: true } } } });
+      let n = 0;
+      await page.route(/\/quote(\?|$)/, async (route) => {
+        n++;
+        await sleep(3000);
+        if (n === 4) return route.abort('failed'); // la red se cae justo en una
+        return route.fallback();
+      });
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await openForm(page);
+      await sleep(7000);
+      const read = () => page.evaluate(() => {
+        const r = document.querySelector('[data-cod-modal]')?.shadowRoot;
+        const num = (t) => (t ?? '').replace(/[^0-9]/g, '');
+        return { elegida: [...(r?.querySelectorAll('.cod-offer[aria-checked="true"]') ?? [])].map((c) => c.dataset.qty).join(','),
+          boton: num(r?.querySelector('.cod-submit-price:not([hidden])')?.textContent), total: num(r?.querySelector('.cod-summary:not([hidden]) .cod-sum-total')?.textContent),
+          texto: r?.querySelector('.cod-submit')?.textContent.replace(/\s+/g, ' ').trim() };
+      });
+      rec.notes.inicio = await read();
+      rec.notes.inicio.cotizaciones = n;
+      await cod(page, '.cod-offer[data-qty="1"]').click();
+      await sleep(250);
+      rec.notes.enseguida = await read();
+      await cod(page, '.cod-offer[data-qty="2"]').click();
+      await sleep(250);
+      rec.notes.dos = await read();
+      await cod(page, '.cod-offer[data-qty="1"]').click();
+      await sleep(4500);
+      rec.notes.despues = await read();
+      rec.notes.despues.cotizaciones = n;
+      await page.unroute(/\/quote(\?|$)/);
+      await fillContact(page, phone);
+      await chooseProvince(page, SD);
+      await fillAddressAndSubmit(page, rec);
+      await prisma.theme.updateMany({ where: { shopId: SEED.shopId }, data: { tokens: { submit: { priceDisplay: 'total' } } } });
+    },
+    ui: (rec) => {
+      const { inicio = {}, enseguida = {}, dos = {}, despues = {} } = rec.notes;
+      check(inicio.elegida === '2' && inicio.boton === '2750', 'S4g: abre con la de 2 marcada y su precio (RD$2,600 + envío RD$150)', JSON.stringify(inicio));
+      check(enseguida.elegida === '1' && enseguida.boton === '1600' && enseguida.total === '1600', 'S4g: al tocar 1 unidad, el botón y el total dicen YA RD$1,600 (1,450 + envío; no el de 2)', JSON.stringify(enseguida));
+      check(dos.boton === '2750', 'S4g: al volver a 2, dice RD$2,750 al instante', JSON.stringify(dos));
+      check(despues.elegida === '1' && despues.boton === '1600' && despues.total === '1600', 'S4g: aunque una cotización falle, sigue diciendo el precio de 1', JSON.stringify(despues));
+    },
+    expect: { [P]: 1 },
+  });
 
   // Teclado del celular abierto (la parte visible baja a la mitad): la ventana ocupa todo
   // lo visible (no se ve «doblada»), el campo que se llena se ve y se puede subir a ver lo de arriba.
