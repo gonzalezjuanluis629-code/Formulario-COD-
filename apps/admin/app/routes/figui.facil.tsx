@@ -419,6 +419,13 @@ const SAVE_COLORS: { bg: string; color: string }[] = [
   { bg: '#fff1db', color: '#b54708' }, { bg: '#e0ecff', color: '#1d4ed8' },
   { bg: '#111111', color: '#ffffff' }, { bg: '#fde68a', color: '#111111' },
 ];
+/** Etiqueta de arriba de las tarjetas: fondo y texto. */
+const RIBBON_COLORS: { bg: string; color: string }[] = [
+  { bg: '#4f6b94', color: '#ffffff' }, { bg: '#111111', color: '#ffffff' },
+  { bg: '#16a34a', color: '#ffffff' }, { bg: '#dc2626', color: '#ffffff' },
+  { bg: '#ea580c', color: '#ffffff' }, { bg: '#fde68a', color: '#111111' },
+  { bg: '#e0ecff', color: '#1d4ed8' }, { bg: '#ffffff', color: '#111111' },
+];
 const COLORS = ['#111111', '#16a34a', '#2563eb', '#dc2626', '#ea580c', '#7c3aed', '#db2777', '#0f766e'];
 
 export default function EditorFacil() {
@@ -444,6 +451,11 @@ export default function EditorFacil() {
   const setOfferColor = (c: string) => upTok((t) => ({ ...t, offerCard: { ...t.offerCard, accent: c } }));
   const saveBg = tok.offerCard.saveBg;
   const saveColor = tok.offerCard.saveColor;
+  // Etiqueta de arriba de cada tarjeta («10 CEBOS», «MÁS VENDIDO»): fondo y texto.
+  const ribbonBg = tok.offerCard.badgeFrom;
+  const ribbonColor = tok.offerCard.badgeColor;
+  const setRibbon = (p: { bg?: string; color?: string }) => upTok((t) => ({ ...t, offerCard: { ...t.offerCard,
+    ...(p.bg ? { badgeFrom: p.bg, badgeTo: p.bg } : {}), ...(p.color ? { badgeColor: p.color } : {}) } }));
   const setSave = (p: { bg?: string; color?: string }) => upTok((t) => ({ ...t, offerCard: { ...t.offerCard, ...(p.bg ? { saveBg: p.bg } : {}), ...(p.color ? { saveColor: p.color } : {}) } }));
   const offerGlow = tok.offerCard.glow !== false;
   const setOfferGlow = (v: boolean) => upTok((t) => ({ ...t, offerCard: { ...t.offerCard, glow: v } }));
@@ -917,6 +929,21 @@ export default function EditorFacil() {
               <label>Fondo<input type="color" value={/^#[0-9a-f]{6}$/i.test(saveBg) ? saveBg : '#e3ecd9'} onChange={(e) => { setSave({ bg: e.target.value }); touch(); }} /></label>
               <label>Texto<input type="color" value={/^#[0-9a-f]{6}$/i.test(saveColor) ? saveColor : '#3f6b2a'} onChange={(e) => { setSave({ color: e.target.value }); touch(); }} /></label>
               <span className="ef-savepv" style={{ background: saveBg, color: saveColor }}>-10%</span>
+            </div>
+            <span className="ef-label">Color de la etiqueta de arriba («10 CEBOS», «MÁS VENDIDO»)</span>
+            <div className="ef-saves" role="radiogroup" aria-label="Color de la etiqueta de arriba">
+              {RIBBON_COLORS.map((c) => {
+                const on = ribbonBg.toLowerCase() === c.bg && ribbonColor.toLowerCase() === c.color && tok.offerCard.badgeTo.toLowerCase() === c.bg;
+                return (
+                  <button type="button" key={c.bg + c.color} role="radio" aria-checked={on} className={on ? 'on' : ''}
+                    style={{ background: c.bg, color: c.color }} onClick={() => { setRibbon(c); touch(); }}>10 CEBOS</button>
+                );
+              })}
+            </div>
+            <div className="ef-savecustom">
+              <label>Fondo<input type="color" value={/^#[0-9a-f]{6}$/i.test(ribbonBg) ? ribbonBg : '#4f6b94'} onChange={(e) => { setRibbon({ bg: e.target.value }); touch(); }} /></label>
+              <label>Texto<input type="color" value={/^#[0-9a-f]{6}$/i.test(ribbonColor) ? ribbonColor : '#ffffff'} onChange={(e) => { setRibbon({ color: e.target.value }); touch(); }} /></label>
+              <span className="ef-savepv" style={{ background: `linear-gradient(90deg,${ribbonBg},${tok.offerCard.badgeTo})`, color: ribbonColor }}>10 CEBOS</span>
             </div>
             <label className={`ef-pill big${offerGlow ? ' on' : ''}`}>
               <input type="checkbox" checked={offerGlow} onChange={(e) => { setOfferGlow(e.target.checked); touch(); }} />

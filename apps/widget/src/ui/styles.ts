@@ -301,9 +301,11 @@ ${cardAnimationCss('cod-card', '.cod-bump-on,.cod-upsell-on')}
 .cod-offers-photo{gap:9px;padding:12px 7px 6px;margin:0 -7px 14px}
 .cod-offers-photo.cod-offers-scroll{grid-auto-columns:minmax(118px,1fr);padding:12px 7px 8px}
 .cod-offer-cell{position:relative;display:flex;min-width:0}
-.cod-offers-photo .cod-offer-ph{display:block;flex:1;width:100%;padding:8px 6px;text-align:left;border:2px solid transparent;
+.cod-offers-photo .cod-offer-ph{display:block;flex:1;width:100%;padding:8px 6px;text-align:left;
+  /* Las no elegidas también con su marco completo (antes sin borde: solo se veía la sombra de las esquinas). */
+  border:2px solid var(--offer-border,color-mix(in srgb,var(--cod-text) 13%,transparent));
   border-radius:calc(var(--cod-radius) + 8px);background:var(--offer-bg,#fff);min-width:0;overflow:visible;
-  box-shadow:0 2px 10px -2px rgba(16,24,40,.14),0 1px 2px rgba(16,24,40,.06)}
+  box-shadow:0 3px 12px -3px rgba(16,24,40,.16),0 1px 2px rgba(16,24,40,.06)}
 .cod-offers-photo .cod-offer-ph.cod-offer-has-badge{padding-top:12px}
 .cod-offers-photo .cod-offer-ph[aria-checked="true"]{border-color:var(--cod-offer-accent);
   background:color-mix(in srgb,var(--cod-offer-accent) 9%,var(--offer-bg,#fff));
