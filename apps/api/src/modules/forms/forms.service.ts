@@ -163,7 +163,14 @@ const VARIANT_QUERY = /* GraphQL */ `
  * Solo aspecto: el precio y lo que se cobra siguen saliendo de la página.
  */
 function withStoreLook(fromPage: WidgetConfig['offers'], store: WidgetConfig['offers']): WidgetConfig['offers'] {
-  return fromPage.map((p) => {
+  // La caja de la página casi nunca trae «1 unidad»: la tarjeta de 1 unidad que la
+  // tienda editó (título, descripción, etiqueta, foto, colores) sale igual, pero
+  // SIEMPRE al precio normal (lo que se cobra lo deciden la página y /quote).
+  const one = fromPage.some((p) => p.minQty === 1) ? null : store.find((o) => o.minQty === 1);
+  const base = one ? [{
+    ...one, bundlePriceCents: null, discountBps: 0, discountCents: 0, freeShipping: false, preselected: false,
+  }] : [];
+  return [...base, ...fromPage.map((p) => {
     const s = store.find((o) => o.minQty === p.minQty);
     if (!s) return p;
     return {
@@ -174,5 +181,5 @@ function withStoreLook(fromPage: WidgetConfig['offers'], store: WidgetConfig['of
       subtitle: p.subtitle || s.subtitle,
       image: p.image || s.image,
     };
-  });
+  })];
 }

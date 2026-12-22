@@ -680,8 +680,8 @@ export default function Offers() {
                   <Color label="Descuento («-10 %» y «Ahorras»): texto" value={card.saveColor} onChange={(v) => { setCard({ ...card, saveColor: v }); setDirty(true); }} />
                   <Checkbox label="Mostrar el precio de antes tachado" checked={card.showCompare} onChange={(v) => { setCard({ ...card, showCompare: v }); setDirty(true); }} />
                   <Checkbox label="Mostrar el descuento («-X %» / «Ahorras X %»)" checked={card.showSave} onChange={(v) => { setCard({ ...card, showSave: v }); setDirty(true); }} />
-                  <TextField label="Texto del ahorro" value={card.saveText ?? ''} autoComplete="off" maxLength={60} placeholder="Ahorras {porcentaje}"
-                    helpText="Vacío = el de siempre. Usa {porcentaje} (18%) y {monto} (RD$648). Ej.: «Te ahorras {monto}» o «{porcentaje} menos»."
+                  <TextField label="Texto del ahorro" value={card.saveText ?? ''} autoComplete="off" maxLength={60} placeholder="Te sale un 18% más barato"
+                    helpText="Vacío = «Ahorras 18%». Escríbelo con un porcentaje de ejemplo (18%): en cada tarjeta se cambia solo por lo que ahorra esa tarjeta. Para el monto, pon RD$300."
                     onChange={(v) => { setCard({ ...card, saveText: v }); setDirty(true); }} />
                 </BlockStack>
               )}
@@ -997,7 +997,7 @@ function priceHint(o: OfferDraft, mode: 'bundle' | 'amount' | 'percent'): string
 
 
 function scopeLabel(d: ProductScopeDraft): string {
-  if (!d.products.length) return ' · sin producto';
+  if (!d.products.length) return d.scope === 'all' ? ' · todos los productos' : ' · sin producto';
   return d.products.length === 1 ? ` · solo ${d.products[0]!.title}` : ` · ${d.products.length} productos`;
 }
 

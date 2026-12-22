@@ -75,10 +75,15 @@ export function renderOffers(host: HTMLElement, config: WidgetConfig, state: For
         ? Math.max(0, full - o.discountCents)
         : Math.round(full * (1 - o.discountBps / 10000));
     const save = full > 0 && price < full ? Math.round((1 - price / full) * 100) : 0;
-    // Texto del ahorro que puso la tienda ({porcentaje} y {monto}); si no puso, el de siempre.
+    // Texto del ahorro que puso la tienda; si no puso, el de siempre. Se escribe con
+    // un ejemplo («Te sale un 18% más barato»): el «18%» se cambia en cada tarjeta por
+    // su ahorro real (y «RD$300» por el monto). También vale {porcentaje} y {monto}.
     const saveSays = (fallback: string, amount: string) => {
       const t = (style.saveText ?? '').trim();
-      return t ? esc(t).replace(/\{porcentaje\}/gi, `${save}%`).replace(/\{monto\}/gi, esc(amount)) : esc(fallback);
+      if (!t) return esc(fallback);
+      return esc(t)
+        .replace(/\{porcentaje\}|\d+(?:[.,]\d+)?\s?%/gi, `${save}%`)
+        .replace(/\{monto\}|RD\$\s?\d[\d,.]*/gi, esc(amount));
     };
     const title = o.title || (o.minQty === 1 ? '1 unidad' : `${o.minQty} unidades`);
     const st = o.style;

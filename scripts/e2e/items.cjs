@@ -440,7 +440,7 @@ async function main() {
   });
 
   // Tarjeta de 1 unidad con texto (para todos los productos) y el texto del ahorro propio.
-  await prisma.theme.updateMany({ where: { shopId: SEED.shopId }, data: { tokens: { submit: { priceDisplay: 'total' }, offerCard: { layout: 'list', saveText: 'Te ahorras {monto} ({porcentaje})' } } } });
+  await prisma.theme.updateMany({ where: { shopId: SEED.shopId }, data: { tokens: { submit: { priceDisplay: 'total' }, offerCard: { layout: 'list', saveText: 'Te ahorras RD$300 · te sale un 18% más barato' } } } });
   await scenario(browser, 'S4e', 'texto en la tarjeta de 1 unidad y texto del ahorro propio', {
     seed: { offers: [
       { key: 'o1', minQty: 1, subtitle: 'Para un cuarto', badge: '10 CEBOS' },
@@ -456,11 +456,40 @@ async function main() {
     ui: (rec) => {
       const [uno = '', dos = ''] = rec.notes.tarjetas || [];
       check(/10 CEBOS/i.test(uno) && /Para un cuarto/.test(uno), 'S4e: la tarjeta de 1 unidad muestra su etiqueta y su descripción', uno);
-      check(/Te ahorras RD\$\s?300 \(10%\)/.test(dos), 'S4e: el ahorro dice el texto de la tienda con el monto y el porcentaje', dos);
+      check(/Te ahorras RD\$\s?300 · te sale un 10% más barato/.test(dos), 'S4e: el ahorro dice el texto de la tienda con SU porcentaje (18% de ejemplo → 10% real) y su monto', dos);
     },
     expect: { [P]: 1 },
   });
   await prisma.theme.updateMany({ where: { shopId: SEED.shopId }, data: { tokens: { submit: { priceDisplay: 'total' } } } });
+
+  // La página tiene su propia caja de ofertas (como ProtecDom): la tarjeta de 1 unidad
+  // editada en «Ofertas y descuentos» sale con su descripción y su etiqueta, al precio
+  // normal. Solo con E2E_PAGEBOX=1 (la caja se queda 5 min en caché y cambiaría los
+  // precios de las demás pruebas).
+  if (process.env.E2E_PAGEBOX === '1') {
+    const boxFile = path.join(OUT, 'page-box.json');
+    fs.writeFileSync(boxFile, JSON.stringify([{ qty: 1, cents: 189000 }, { qty: 2, cents: 260000 }, { qty: 3, cents: 370000 }]));
+    await scenario(browser, 'S4f', 'caja de la página + tarjeta de 1 unidad editada', {
+      seed: { offers: [
+        { key: 'o1', minQty: 1, subtitle: 'Para un cuarto', badge: '10 CEBOS', bundlePriceCents: 100 },
+        { key: 'o2', minQty: 2, subtitle: 'Casa completa', badge: '20 CEBOS' },
+      ] },
+      steps: async ({ page, rec, phone }) => {
+        await openForm(page);
+        rec.notes.tarjetas = await page.evaluate(() => [...(document.querySelector('[data-cod-modal]')?.shadowRoot?.querySelectorAll('.cod-offer') ?? [])].map((b) => b.textContent.replace(/\s+/g, ' ').trim()));
+        await fillContact(page, phone);
+        await chooseProvince(page, SD);
+        await fillAddressAndSubmit(page, rec);
+      },
+      ui: (rec) => {
+        const t = rec.notes.tarjetas || [];
+        check(t.length === 3 && /10 CEBOS/.test(t[0]) && /Para un cuarto/.test(t[0]), 'S4f: con caja en la página, la tarjeta de 1 unidad sale con su etiqueta y descripción', JSON.stringify(t));
+        check(/2,600/.test(t[1] || '') && /20 CEBOS/.test(t[1] || '') && /3,700/.test(t[2] || ''), 'S4f: los precios de 2 y 3 son los de la página', JSON.stringify(t));
+      },
+      expect: { [P]: 1 },
+    });
+    fs.writeFileSync(boxFile, '[]');
+  }
 
   // Teclado del celular abierto (la parte visible baja a la mitad): la ventana ocupa todo
   // lo visible (no se ve «doblada»), el campo que se llena se ve y se puede subir a ver lo de arriba.
@@ -484,7 +513,16 @@ async function main() {
         const ar = act?.getBoundingClientRect(), br = body?.getBoundingClientRect(), mr = m?.getBoundingClientRect();
         return { kb: !!ov?.classList.contains('cod-kb'), altoVentana: Math.round(mr?.height ?? 0), arriba: Math.round(mr?.top ?? -1), visible: innerHeight,
           campoSeVe: !!(ar && br && ar.top >= br.top && ar.bottom <= br.bottom), seDesplaza: !!body && body.scrollHeight > body.clientHeight,
-          anchoOk: !!body && body.scrollWidth <= body.clientWidth + 1 && getComputedStyle(body).overflowX === 'hidden' };
+          anchoOk: !!body && body.scrollWidth <= body.clientWidth + 1 && getComputedStyle(body).overflowX === 'hidden',
+          // El botón crece hasta un 8 % (animación) y tiene sombra: a los lados debe
+          // quedar espacio para eso antes del borde que recorta (la ventana).
+          botonCabe: (() => {
+            const s = r?.querySelector('.cod-submit'); if (!s || !body) return null;
+            const sb = s.getBoundingClientRect(), bb = body.getBoundingClientRect();
+            const room = Math.min(sb.left - bb.left, bb.right - sb.right), need = sb.width * 0.04 + 10;
+            const clipped = [...r.querySelectorAll('.cod-modal-body *')].some((e) => e.contains(s) && getComputedStyle(e).overflowX !== 'visible');
+            return !clipped && room >= need ? true : { room: Math.round(room), need: Math.round(need), clipped };
+          })() };
       });
       await cod(page, '#cod-fullName').fill('Ana Gómez');
       await cod(page, '#cod-address').focus().catch(() => cod(page, '#cod-phone').focus());
@@ -507,6 +545,7 @@ async function main() {
       check(!k.kb && Math.abs(k.altoVentana - n.altoVentana) <= 2 && k.arriba === n.arriba, 'S4c: con el teclado la ventana NO se encoge ni se corta (queda igual; el teclado sale encima)', JSON.stringify({ k, n }));
       check(k.seDesplaza !== undefined && rec.notes.subir === true, 'S4c: se puede subir y bajar dentro del formulario', String(rec.notes.subir));
       check(k.anchoOk, 'S4c: el formulario no se mueve de lado', JSON.stringify(k));
+      check(n.botonCabe === true, 'S4c: la sombra y la animación del botón «Finalizar pedido» no se cortan a los lados', JSON.stringify(n.botonCabe));
     },
     expect: { [P]: 1 },
   });

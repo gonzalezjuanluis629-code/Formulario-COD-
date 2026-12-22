@@ -186,7 +186,7 @@ async function mockShopify(u, method, headers, rawBody) {
   if (method === 'GET' && u.pathname === `/products/${FIX.PRODUCT_HANDLE}`) {
     record('shopify.jsonl', { op: 'storefront-page', status: 200, url: u.href });
     return new Response(`<!doctype html><html><head><script>var Shopify = Shopify || {}; Shopify.shop = "${SHOP}";</script></head>`
-      + `<body><main><h1>${FIX.PRODUCT_TITLE}</h1><form action="/cart/add"><input name="id" value="${FIX.VARIANT_ID}"><button type="submit">Agregar</button></form></main></body></html>`,
+      + `<body><main><h1>${FIX.PRODUCT_TITLE}</h1>${pageBox()}<form action="/cart/add"><input name="id" value="${FIX.VARIANT_ID}"><button type="submit">Agregar</button></form></main></body></html>`,
       { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
   }
   if (method === 'GET' && u.pathname === '/cart.js') {
@@ -195,6 +195,14 @@ async function mockShopify(u, method, headers, rawBody) {
   }
   record('shopify.jsonl', { op: 'UNMOCKED-HTTP', status: 404, method, url: u.href });
   return new Response('Not Found', { status: 404 });
+}
+
+/** Caja de ofertas propia de la página (solo si la prueba la pide en $E2E_OUT/page-box.json). */
+function pageBox() {
+  try {
+    const rows = JSON.parse(fs.readFileSync(path.join(OUT, 'page-box.json'), 'utf8'));
+    return rows.map((r) => `<label><input type="radio" name="qty" value="${r.qty}"> ${r.qty} unidades RD$${(r.cents / 100).toLocaleString('en-US')}</label>`).join('');
+  } catch { return ''; }
 }
 
 /* ─────────────── fetch global ─────────────── */

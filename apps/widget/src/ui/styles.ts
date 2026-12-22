@@ -432,9 +432,13 @@ ${cardAnimationCss('cod-card', '.cod-bump-on,.cod-upsell-on')}
   touch-action:pan-y}
 /* Nada dentro de la ventana puede ser más ancho que ella (antes, en el iPhone, algo que se salía un poco
    —un bloque de HTML de la tienda, una animación— dejaba mover el formulario de lado y se veía cortado). */
-.cod-modal-body>.cod-root{max-width:100%;overflow-x:clip}
+/* El recorte va en los bloques de HTML de la tienda, NO en todo el formulario: así la
+   sombra y la animación del botón «Finalizar pedido» (crece hasta un 8 %) no se cortan.
+   12px + 14px de la ventana = espacio para que el botón crezca con su sombra. */
+.cod-modal-body>.cod-root{max-width:100%}
+.cod-modal-body .cod-html{max-width:100%;overflow-x:clip}
 .cod-modal-body img,.cod-modal-body video,.cod-modal-body iframe{max-width:100%}
-.cod-modal-body .cod-root{box-shadow:none;padding:0 8px 8px}
+.cod-modal-body .cod-root{box-shadow:none;padding:0 12px 14px}
 /* Desde abajo: en computadora se centra como ventana. */
 @media(min-width:540px){
   .cod-mode-sheet{align-items:center}

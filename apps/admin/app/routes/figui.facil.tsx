@@ -420,6 +420,14 @@ const SAVE_COLORS: { bg: string; color: string }[] = [
   { bg: '#fff1db', color: '#b54708' }, { bg: '#e0ecff', color: '#1d4ed8' },
   { bg: '#111111', color: '#ffffff' }, { bg: '#fde68a', color: '#111111' },
 ];
+/** Textos del ahorro listos (el 18% se cambia solo por el de cada tarjeta). */
+const SAVE_TEXTS: { label: string; value: string }[] = [
+  { label: 'Ahorras 18%', value: '' },
+  { label: 'Te sale un 18% más barato', value: 'Te sale un 18% más barato' },
+  { label: '18% más barato', value: '18% más barato' },
+  { label: '18% de descuento', value: '18% de descuento' },
+  { label: 'Ahorras RD$300', value: 'Ahorras {monto}' },
+];
 /** Etiqueta de arriba de las tarjetas: fondo y texto. */
 const RIBBON_COLORS: { bg: string; color: string }[] = [
   { bg: '#4f6b94', color: '#ffffff' }, { bg: '#111111', color: '#ffffff' },
@@ -933,11 +941,20 @@ export default function EditorFacil() {
               <label>Texto<input type="color" value={/^#[0-9a-f]{6}$/i.test(saveColor) ? saveColor : '#3f6b2a'} onChange={(e) => { setSave({ color: e.target.value }); touch(); }} /></label>
               <span className="ef-savepv" style={{ background: saveBg, color: saveColor }}>-10%</span>
             </div>
-            <span className="ef-label">Texto del ahorro (vacío = «Ahorras 18%»)</span>
-            <input className="ef-input" maxLength={60} value={tok.offerCard.saveText ?? ''} placeholder="Ahorras {porcentaje}"
+            <span className="ef-label">Qué dice el ahorro</span>
+            <div className="ef-saves" role="radiogroup" aria-label="Qué dice el ahorro">
+              {SAVE_TEXTS.map((p) => {
+                const on = (tok.offerCard.saveText ?? '').trim() === p.value;
+                return (
+                  <button type="button" key={p.label} role="radio" aria-checked={on} className={`ef-savetxt${on ? ' on' : ''}`}
+                    onClick={() => { upTok((t) => ({ ...t, offerCard: { ...t.offerCard, saveText: p.value } })); touch(); }}>{p.label}</button>
+                );
+              })}
+            </div>
+            <input className="ef-input" maxLength={60} value={tok.offerCard.saveText ?? ''} placeholder="O escribe el tuyo: Te sale un 18% más barato"
               aria-label="Texto del ahorro"
               onChange={(e) => { const v = e.target.value; upTok((t) => ({ ...t, offerCard: { ...t.offerCard, saveText: v } })); touch(); }} />
-            <p className="ef-hint">Usa <b>{'{porcentaje}'}</b> (18%) y <b>{'{monto}'}</b> (RD$648). Ej.: «Te ahorras {'{monto}'}» o «{'{porcentaje}'} menos».</p>
+            <p className="ef-hint">Escríbelo con un porcentaje de ejemplo, como «Te sale un 18% más barato»: en cada tarjeta el 18% se cambia solo por lo que ahorra esa tarjeta (2 unidades → 18%, 3 unidades → 21%).</p>
             <span className="ef-label">Color de la etiqueta de arriba («10 CEBOS», «MÁS VENDIDO»)</span>
             <div className="ef-saves" role="radiogroup" aria-label="Color de la etiqueta de arriba">
               {RIBBON_COLORS.map((c) => {
@@ -1166,6 +1183,8 @@ const CSS = `
 .ef-sub.sm{margin:12px 0 6px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .ef-kind{display:inline-flex;align-items:center;gap:5px}
 .ef-divider-line{display:block;height:2px;margin:10px 0;border-radius:2px;background:var(--line)}
+.ef-saves button.ef-savetxt{padding:0 14px;background:var(--soft-grad);color:var(--ink);font-weight:700}
+.ef-saves button.ef-savetxt.on{background:var(--sel-grad);color:var(--sel-ink);box-shadow:var(--sel-glow)}
 .ef-summary-note{display:block;margin-top:4px;font-size:14px;font-weight:600;color:var(--muted, #667085)}
 .ef-more{font:inherit;font-size:14px;font-weight:600}
 .ef-field.open{border-color:#BFD5F2}
