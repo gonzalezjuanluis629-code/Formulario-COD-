@@ -413,6 +413,10 @@ function openModal(shadow: ShadowRoot | null, config: WidgetConfig, renderInto: 
   const vv = window.visualViewport;
   // Una sola escritura por cuadro y solo si cambió (el scroll dispara muchísimos eventos).
   let fitTop = -1, fitH = -1, fitRaf = 0, keyboard = false;
+  // Alto de la pantalla SIN teclado (el más alto visto; se reinicia al girar el
+  // teléfono). En el iPhone «innerHeight» también baja con el teclado, así que
+  // no sirve para saber si el teclado está abierto.
+  let fullH = Math.round(vv?.height ?? window.innerHeight), fullW = Math.round(vv?.width ?? window.innerWidth);
   // Teclado abierto (la parte visible es mucho más baja que la pantalla): la
   // ventana pasa a ocupar TODO lo visible, sin el margen de arriba ni la forma de
   // hoja (antes se veía «doblada a la mitad»), y el campo que se está llenando
@@ -433,7 +437,10 @@ function openModal(shadow: ShadowRoot | null, config: WidgetConfig, renderInto: 
       const t = Math.round(vv.offsetTop), h = Math.round(vv.height);
       if (t !== fitTop) { fitTop = t; overlay.style.setProperty('--cod-vv-top', `${t}px`); }
       if (h !== fitH) { fitH = h; overlay.style.setProperty('--cod-vv-h', `${h}px`); }
-      const kb = h < window.innerHeight - 120 && h < window.innerHeight * 0.8;
+      const w = Math.round(vv.width);
+      if (Math.abs(w - fullW) > 40) { fullW = w; fullH = h; } // giró el teléfono
+      fullH = Math.max(fullH, h);
+      const kb = h < fullH - 120 && h < fullH * 0.8;
       if (kb !== keyboard) {
         keyboard = kb;
         overlay.classList.toggle('cod-kb', kb);

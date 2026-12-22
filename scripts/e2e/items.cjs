@@ -408,6 +408,9 @@ async function main() {
         const fake = new EventTarget();
         fake.offsetTop = 0; fake.offsetLeft = 0; fake.pageTop = 0; fake.scale = 1; fake.width = innerWidth; fake.height = innerHeight;
         Object.defineProperty(window, 'visualViewport', { value: fake, configurable: true });
+        // Como el iPhone: con el teclado, «innerHeight» también baja (no sirve para detectarlo).
+        window.__full = innerHeight;
+        Object.defineProperty(window, 'innerHeight', { get: () => fake.height, configurable: true });
         window.__kb = (h) => { fake.height = h; fake.dispatchEvent(new Event('resize')); };
       });
       await openForm(page);
@@ -421,14 +424,14 @@ async function main() {
       });
       await cod(page, '#cod-fullName').fill('Ana Gómez');
       await cod(page, '#cod-address').focus().catch(() => cod(page, '#cod-phone').focus());
-      await page.evaluate(() => window.__kb(Math.round(innerHeight * 0.48)));
+      await page.evaluate(() => window.__kb(Math.round(window.__full * 0.48)));
       await sleep(250);
       rec.notes.conTeclado = await look();
-      rec.notes.conTeclado.esperado = await page.evaluate(() => Math.round(innerHeight * 0.48));
+      rec.notes.conTeclado.esperado = await page.evaluate(() => Math.round(window.__full * 0.48));
       if (process.env.E2E_SCREENSHOT_DIR) await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, 'teclado-abierto.png') });
       // Se puede subir a ver lo de arriba (ofertas, nombre).
       rec.notes.subir = await page.evaluate(() => { const b = document.querySelector('[data-cod-modal]')?.shadowRoot?.querySelector('.cod-modal-body'); b.scrollTop = 0; return b.scrollTop === 0 && !!b.querySelector('.cod-offer'); });
-      await page.evaluate(() => window.__kb(innerHeight));
+      await page.evaluate(() => window.__kb(window.__full));
       await sleep(250);
       rec.notes.sinTeclado = await look();
       await fillContact(page, phone).catch(async () => { await cod(page, '#cod-phone').pressSequentially(phone, { delay: 10 }); });
