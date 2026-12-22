@@ -25,7 +25,7 @@ import {
   PersonIcon, PhoneIcon, EmailIcon, HomeIcon, LocationIcon, NoteIcon, CheckboxIcon, ListBulletedIcon,
   ChevronUpIcon, DragHandleIcon, DeleteIcon, XIcon, PlusIcon, CheckIcon, ViewIcon, HideIcon, ProductIcon,
   DeliveryIcon, CashDollarIcon, DiscountCodeIcon, CheckCircleIcon, PageIcon, ChatIcon, SaveIcon, ColorIcon, AdjustIcon, ButtonIcon,
-  ShieldCheckMarkIcon, ShieldNoneIcon,
+  ShieldCheckMarkIcon, ShieldNoneIcon, ReceiptIcon,
 } from '@shopify/polaris-icons';
 
 type Ico = typeof PersonIcon;
@@ -240,7 +240,7 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result> {
   // 1) Datos que se piden → versión nueva publicada (se puede volver atrás en avanzadas).
   const parsed = FieldSchema.array().safeParse(body.fields.map((f, i) => ({ ...f, order: i + 1 })));
   if (!parsed.success) return { ok: false, message: 'Hay un dato del formulario sin nombre o con algo raro. Revísalo.' };
-  if (parsed.data.some((f) => !['heading', 'subheading', 'divider', 'richtext', 'html', 'image', 'video'].includes(f.type) && !(f.label || f.content).trim())) {
+  if (parsed.data.some((f) => !['heading', 'subheading', 'divider', 'richtext', 'html', 'image', 'video', 'summary'].includes(f.type) && !(f.label || f.content).trim())) {
     return { ok: false, message: 'Hay un dato sin nombre. Escríbele un nombre (por ejemplo «Teléfono»).' };
   }
   const keys = new Set<string>();
@@ -407,6 +407,7 @@ const ADD: { label: string; icon: Ico; make: (order: number) => Field }[] = [
   { label: 'Ciudad', icon: LocationIcon, make: (o) => ({ ...newField('text', o), label: 'Ciudad', placeholder: 'Tu ciudad' }) },
   { label: 'Nota', icon: NoteIcon, make: (o) => ({ ...newField('textarea', o), label: 'Nota para el pedido', placeholder: 'Algo que debamos saber' }) },
   { label: 'Casilla «Acepto»', icon: CheckboxIcon, make: (o) => ({ ...newField('checkbox', o), label: '', content: 'Confirmo que recibiré mi pedido.', required: true }) },
+  { label: 'Resumen (subtotal y total)', icon: ReceiptIcon, make: (o) => newField('summary', o) },
   { label: 'Pregunta con opciones', icon: ListBulletedIcon, make: (o) => ({ ...newField('radio', o), label: '¿Qué prefieres?', options: [{ label: 'Opción 1', value: 'opcion-1' }, { label: 'Opción 2', value: 'opcion-2' }] }) },
 ];
 
@@ -680,6 +681,8 @@ export default function EditorFacil() {
                       <span className="ef-kind">{meta?.icon && <Ic s={meta.icon} size={14} />}{meta?.label ?? f.type}{f.conditions.length ? ' · con reglas' : ''}</span>
                       {f.type === 'divider' ? (
                         <span className="ef-divider-line" aria-label="Línea separadora" />
+                      ) : f.type === 'summary' ? (
+                        <span className="ef-summary-note">Subtotal · Descuento · Envío · Total</span>
                       ) : f.type === 'richtext' || f.type === 'html' ? (
                         <textarea className="ef-input ef-opts" rows={3} value={f.content} aria-label={meta?.label}
                           placeholder={f.type === 'html' ? 'Código HTML' : 'Escribe el texto'} onChange={(e) => setField(i, { content: e.target.value })} />
@@ -794,7 +797,7 @@ export default function EditorFacil() {
             </label>
             <label className={`ef-pill big${showSummary ? ' on' : ''}`}>
               <input type="checkbox" checked={showSummary} onChange={(e) => { setShowSummary(e.target.checked); touch(); }} />
-              {showSummary && <Ic s={CheckIcon} size={16} />}Mostrar el resumen (subtotal, descuento, envío y total) encima del botón
+              {showSummary && <Ic s={CheckIcon} size={16} />}Mostrar el resumen (subtotal, descuento, envío y total) encima del botón (si lo añadiste como dato, sale donde lo pusiste)
             </label>
             <span className="ef-label">¿Cómo aparece el formulario al tocar el botón?</span>
             <DisplayPicker value={display} onChange={(v) => { setDisplay(v); touch(); }} />
@@ -930,6 +933,11 @@ export default function EditorFacil() {
               <label>Texto<input type="color" value={/^#[0-9a-f]{6}$/i.test(saveColor) ? saveColor : '#3f6b2a'} onChange={(e) => { setSave({ color: e.target.value }); touch(); }} /></label>
               <span className="ef-savepv" style={{ background: saveBg, color: saveColor }}>-10%</span>
             </div>
+            <span className="ef-label">Texto del ahorro (vacío = «Ahorras 18%»)</span>
+            <input className="ef-input" maxLength={60} value={tok.offerCard.saveText ?? ''} placeholder="Ahorras {porcentaje}"
+              aria-label="Texto del ahorro"
+              onChange={(e) => { const v = e.target.value; upTok((t) => ({ ...t, offerCard: { ...t.offerCard, saveText: v } })); touch(); }} />
+            <p className="ef-hint">Usa <b>{'{porcentaje}'}</b> (18%) y <b>{'{monto}'}</b> (RD$648). Ej.: «Te ahorras {'{monto}'}» o «{'{porcentaje}'} menos».</p>
             <span className="ef-label">Color de la etiqueta de arriba («10 CEBOS», «MÁS VENDIDO»)</span>
             <div className="ef-saves" role="radiogroup" aria-label="Color de la etiqueta de arriba">
               {RIBBON_COLORS.map((c) => {
@@ -1158,6 +1166,7 @@ const CSS = `
 .ef-sub.sm{margin:12px 0 6px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .ef-kind{display:inline-flex;align-items:center;gap:5px}
 .ef-divider-line{display:block;height:2px;margin:10px 0;border-radius:2px;background:var(--line)}
+.ef-summary-note{display:block;margin-top:4px;font-size:14px;font-weight:600;color:var(--muted, #667085)}
 .ef-more{font:inherit;font-size:14px;font-weight:600}
 .ef-field.open{border-color:#BFD5F2}
 .ef-detail{margin-top:8px;padding:14px;border-radius:14px;background:var(--detail,#fff);border:1px solid var(--line)}

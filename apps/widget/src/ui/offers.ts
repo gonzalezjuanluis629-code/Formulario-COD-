@@ -75,6 +75,11 @@ export function renderOffers(host: HTMLElement, config: WidgetConfig, state: For
         ? Math.max(0, full - o.discountCents)
         : Math.round(full * (1 - o.discountBps / 10000));
     const save = full > 0 && price < full ? Math.round((1 - price / full) * 100) : 0;
+    // Texto del ahorro que puso la tienda ({porcentaje} y {monto}); si no puso, el de siempre.
+    const saveSays = (fallback: string, amount: string) => {
+      const t = (style.saveText ?? '').trim();
+      return t ? esc(t).replace(/\{porcentaje\}/gi, `${save}%`).replace(/\{monto\}/gi, esc(amount)) : esc(fallback);
+    };
     const title = o.title || (o.minQty === 1 ? '1 unidad' : `${o.minQty} unidades`);
     const st = o.style;
     const anim = st?.animation && st.animation !== 'none' ? ` cod-card cod-card-anim-${st.animation}` : '';
@@ -91,7 +96,7 @@ export function renderOffers(host: HTMLElement, config: WidgetConfig, state: For
       const pics = src ? `<span class="cod-offer-img cod-offer-img-${n}${own ? ' cod-offer-img-own' : ''}" aria-hidden="true">${Array.from({ length: n }, () => `<img src="${esc(src)}" alt="" loading="lazy" decoding="async">`).join('')}</span>` : '';
       // Sin el espacio de «RD$ 2,950»: en la tarjeta chica cabe en una línea.
       const tight = (c: number) => money(c, cur).replace(/\s+/g, '');
-      const line = style.showSave && save > 0 ? `<span class="cod-offer-sv">Ahorras ${tight(full - price)}</span>`
+      const line = style.showSave && save > 0 ? `<span class="cod-offer-sv">${saveSays(`Ahorras ${tight(full - price)}`, tight(full - price))}</span>`
         : o.subtitle ? `<span class="cod-offer-sub">${esc(o.subtitle)}</span>`
           : o.freeShipping ? '<span class="cod-offer-sv">Envío gratis</span>' : '';
       // Las rayas que caminan no van con este diseño (parecían un borde roto):
@@ -121,7 +126,7 @@ export function renderOffers(host: HTMLElement, config: WidgetConfig, state: For
       // En fila: sin el círculo de selección (la marca el contorno), y el ahorro
       // como un «-10 %» pequeño al lado del precio tachado: una línea menos.
       const was = (style.showCompare && save > 0) || (style.showSave && save > 0)
-        ? `<span class="cod-offer-was">${style.showCompare && save > 0 ? `<s>${money(full, cur)}</s>` : ''}${style.showSave && save > 0 ? `<i>-${save}%</i>` : ''}</span>` : '';
+        ? `<span class="cod-offer-was">${style.showCompare && save > 0 ? `<s>${money(full, cur)}</s>` : ''}${style.showSave && save > 0 ? `<i>${saveSays(`-${save}%`, money(full - price, cur))}</i>` : ''}</span>` : '';
       return `
     <button type="button" class="cod-offer${ribbon ? ' cod-offer-has-badge' : ''}${anim}" role="radio"
       aria-checked="${o.minQty === state.qty}" data-qty="${o.minQty}" data-offer="${esc(o.id)}" style="${cardVars(o)}">
@@ -142,7 +147,7 @@ export function renderOffers(host: HTMLElement, config: WidgetConfig, state: For
       <span class="cod-offer-text">
         <b>${esc(title)}</b>
         ${o.subtitle ? `<small>${esc(o.subtitle)}</small>` : ''}
-        ${style.showSave && save > 0 ? `<span class="cod-offer-save">Ahorras ${save}%</span>` : ''}
+        ${style.showSave && save > 0 ? `<span class="cod-offer-save">${saveSays(`Ahorras ${save}%`, money(full - price, cur))}</span>` : ''}
         ${o.freeShipping ? '<span class="cod-offer-save">Envío gratis</span>' : ''}
       </span>
       ${unit > 0 ? `<span class="cod-offer-price">

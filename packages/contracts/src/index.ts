@@ -24,6 +24,8 @@ export const FieldTypeSchema = z.enum([
   'select', 'checkbox', 'radio', 'multiselect',
   'heading', 'subheading', 'richtext', 'divider', 'html', 'image', 'video',
   'location', 'map', 'file', 'discount',
+  /** Resumen del pedido (subtotal, descuento, envío y total): se pone donde la tienda quiera. */
+  'summary',
 ]);
 export type FieldType = z.infer<typeof FieldTypeSchema>;
 
@@ -249,6 +251,9 @@ export const ThemeTokensSchema = z.object({
     saveColor: z.string().default('#3f6b2a'),
     showCompare: z.boolean().default(true),
     showSave: z.boolean().default(true),
+    /** Texto del ahorro. Vacío = el de siempre («Ahorras 18%» / «Ahorras RD$648»).
+     *  Puede llevar {porcentaje} («18%») y {monto} («RD$648»). */
+    saveText: z.string().max(60).default(''),
     /** false = las tarjetas no salen en el formulario (la tienda tiene su propia
      *  caja de ofertas): el precio de la oferta se aplica igual con la cantidad
      *  que el cliente eligió en la página. */

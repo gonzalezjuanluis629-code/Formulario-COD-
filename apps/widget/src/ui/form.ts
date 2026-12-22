@@ -38,7 +38,7 @@ export function renderForm(
       <div class="cod-offers-slot"></div>
       <div class="cod-fields cod-fields-main"></div>
       <div class="cod-addons-slot"></div>
-      ${config.tokens.orderSummary?.show !== false ? '<div class="cod-summary" hidden aria-live="polite"></div>' : ''}
+      ${config.tokens.orderSummary?.show !== false && !config.fields.some((f) => f.type === 'summary') ? '<div class="cod-summary" hidden aria-live="polite"></div>' : ''}
       <div class="cod-form-error" role="alert"></div>
       <button type="submit" class="cod-submit cod-submit-anim-${config.tokens.submit.animation}${config.tokens.submit.depth ? ' cod-depth' : ''}">
         <span class="cod-submit-label">${esc(config.tokens.submit.text)}</span>
@@ -169,10 +169,10 @@ const GIFT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
  * Total, con lo que cotizó el servidor (lo mismo que se cobra).
  */
 function paintSummary(root: HTMLElement, state: FormState): void {
-  const el = root.querySelector<HTMLElement>('.cod-summary');
+  const els = [...root.querySelectorAll<HTMLElement>('.cod-summary')];
   const q = state.quote;
-  if (!el) return;
-  if (!q) { el.hidden = true; return; }
+  if (!els.length) return;
+  if (!q) { els.forEach((el) => { el.hidden = true; }); return; }
   const cur = q.currency;
   const row = (label: string, value: string, cls = '') => `<div class="cod-sum-row${cls ? ` ${cls}` : ''}"><span>${esc(label)}</span><span>${value}</span></div>`;
   const rows = [
@@ -183,8 +183,10 @@ function paintSummary(root: HTMLElement, state: FormState): void {
     q.codFeeCents > 0 ? row(state.config.settings.codFeeLabel || 'Recargo contra entrega', money(q.codFeeCents, cur)) : '',
     row('Total', money(q.totalCents, cur), 'cod-sum-total'),
   ].join('');
-  if (el.innerHTML !== rows) el.innerHTML = rows;
-  el.hidden = false;
+  for (const el of els) {
+    if (el.innerHTML !== rows) el.innerHTML = rows;
+    el.hidden = false;
+  }
 }
 
 /** «Finalizar pedido · RD$ 2,140» con el precio que dio el servidor. */
@@ -328,6 +330,8 @@ function renderField(
   if (f.type === 'heading') { wrap.innerHTML = `<h3 class="cod-heading${lk.cls}" style="${lk.style}">${lk.icon}<span>${esc(f.content)}</span></h3>`; return wrap; }
   if (f.type === 'subheading') { wrap.innerHTML = `<p class="cod-subheading${lk.cls}" style="${lk.style}">${lk.icon}<span>${esc(f.content)}</span></p>`; return wrap; }
   if (f.type === 'divider') { wrap.innerHTML = '<hr class="cod-divider">'; return wrap; }
+  // Resumen del pedido donde la tienda lo puso (se llena con cada cotización: paintSummary).
+  if (f.type === 'summary') { wrap.innerHTML = '<div class="cod-summary cod-summary-field" hidden aria-live="polite"></div>'; return wrap; }
   if (f.type === 'html') { wrap.innerHTML = `<div class="cod-html">${f.content}</div>`; return wrap; }
   if (f.type === 'image') { wrap.innerHTML = f.content ? `<img class="cod-img" src="${esc(f.content)}" alt="" loading="lazy">` : ''; return wrap; }
   if (f.type === 'richtext') { wrap.innerHTML = `<p class="cod-richtext${lk.cls}" style="${lk.style}">${lk.icon}<span>${esc(f.content).replace(/\n/g, '<br>')}</span></p>`; return wrap; }
@@ -450,7 +454,8 @@ function update(root: HTMLElement, state: FormState): void {
       el.classList.toggle('cod-hidden', !show);
     });
 
-    if (state.config.tokens.submit.priceDisplay !== 'none' || state.config.tokens.orderSummary?.show !== false) state.requestQuote();
+    if (state.config.tokens.submit.priceDisplay !== 'none' || state.config.tokens.orderSummary?.show !== false
+      || state.config.fields.some((f) => f.type === 'summary')) state.requestQuote();
     paintPrice(root, state);
     paintSummary(root, state);
 

@@ -346,6 +346,7 @@ ${cardAnimationCss('cod-card', '.cod-bump-on,.cod-upsell-on')}
 .cod-summary{margin-top:12px;padding:8px 12px;border:1px solid var(--cod-border);border-radius:var(--cod-radius);
   background:var(--cod-field);font-size:12.5px;line-height:1.35;color:var(--cod-muted)}
 .cod-summary[hidden]{display:none}
+.cod-summary-field{margin-top:0}
 .cod-sum-row{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
 .cod-sum-row span:last-child{font-variant-numeric:tabular-nums;color:var(--cod-text);font-weight:600;white-space:nowrap}
 .cod-sum-off span:last-child{color:var(--cod-ok)}
@@ -410,14 +411,14 @@ ${cardAnimationCss('cod-card', '.cod-bump-on,.cod-upsell-on')}
 
 /* ── Modal (modo popup) ── */
 .cod-ico{display:inline-flex;align-items:center}.cod-ico-svg{width:1.25em;height:1.25em;display:block}
-/* La capa ocupa SOLO la parte visible de la pantalla (--cod-vv-*): con el teclado
-   abierto la ventana se encoge en vez de taparlo todo, y la X siempre se ve. */
-.cod-modal-overlay{position:fixed;left:0;right:0;top:var(--cod-vv-top,0px);height:var(--cod-vv-h,100%);
+/* La capa ocupa toda la pantalla y NO cambia con el teclado (el teclado sale encima
+   y el navegador sube el campo que se llena, como en un formulario normal). */
+.cod-modal-overlay{position:fixed;left:0;right:0;top:0;height:100%;
   z-index:2147483000;display:flex;align-items:flex-end;justify-content:center;
   background:rgba(0,0,0,.55);opacity:0;transition:opacity .22s var(--cod-ease);overscroll-behavior:contain}
 .cod-modal-overlay.cod-open{opacity:1}
 .cod-modal{position:relative;display:flex;flex-direction:column;width:100%;max-width:440px;
-  max-height:calc(var(--cod-vv-h,100vh) - 28px);background:var(--cod-surface);border-radius:20px 20px 0 0;
+  max-height:calc(100% - 28px);background:var(--cod-surface);border-radius:20px 20px 0 0;
   transform:translateY(40px);transition:transform .32s cubic-bezier(.34,1.42,.64,1);overflow:hidden}
 .cod-modal-overlay.cod-open .cod-modal{transform:none}
 .cod-modal-head{position:relative;flex:none;height:44px}
@@ -434,15 +435,6 @@ ${cardAnimationCss('cod-card', '.cod-bump-on,.cod-upsell-on')}
 .cod-modal-body>.cod-root{max-width:100%;overflow-x:clip}
 .cod-modal-body img,.cod-modal-body video,.cod-modal-body iframe{max-width:100%}
 .cod-modal-body .cod-root{box-shadow:none;padding:0 8px 8px}
-/* Teclado abierto: la ventana ocupa toda la parte visible (sin el margen de arriba
-   ni las esquinas de hoja) y se desplaza por dentro para ver lo de arriba. */
-.cod-modal-overlay.cod-kb{padding:0;align-items:stretch}
-.cod-modal-overlay.cod-kb .cod-modal{max-height:none;height:100%;max-width:none;border-radius:0;transform:none;transition:none;box-shadow:none}
-.cod-modal-overlay.cod-kb .cod-modal-head{height:40px}
-.cod-modal-overlay.cod-kb .cod-modal-head::before{display:none}
-.cod-modal-overlay.cod-kb .cod-modal-close{top:4px}
-.cod-modal-overlay.cod-kb .cod-modal-body{padding-bottom:24px}
-.cod-modal-overlay.cod-kb .cod-modal-body>.cod-root{max-width:520px;margin:0 auto}
 /* Desde abajo: en computadora se centra como ventana. */
 @media(min-width:540px){
   .cod-mode-sheet{align-items:center}
@@ -451,7 +443,7 @@ ${cardAnimationCss('cod-card', '.cod-bump-on,.cod-upsell-on')}
 }
 /* Ventana flotante: centrada con margen, entra creciendo. */
 .cod-mode-popup{align-items:center;padding:14px}
-.cod-mode-popup .cod-modal{border-radius:18px;max-height:calc(var(--cod-vv-h,100vh) - 28px);transform:scale(.92);
+.cod-mode-popup .cod-modal{border-radius:18px;max-height:100%;transform:scale(.92);
   box-shadow:0 24px 60px -12px rgba(0,0,0,.45)}
 .cod-mode-popup .cod-modal-head::before{display:none}
 /* Página completa: ocupa toda la pantalla con su barra arriba. */

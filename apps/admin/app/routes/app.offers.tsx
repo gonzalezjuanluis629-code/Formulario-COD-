@@ -188,7 +188,8 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result | 
     // Ofertas por cantidad: crear, actualizar y borrar las quitadas.
     const keepOffers: string[] = [];
     for (const d of body.offers) {
-      if (!d.products.length) {
+      // «Todos los productos» (scope all) vale; solo falta elegir si se marcó «algunos».
+      if (d.scope !== 'all' && !d.products.length) {
         return { ok: false, message: `Elige el producto de la oferta «${d.title || `${d.minQty} unidades`}».` };
       }
       if (d.provMode !== 'all' && !d.provCodes.length) {
@@ -358,7 +359,9 @@ export default function Offers() {
     const d: OfferDraft = {
       id: newId(), active: true, minQty: '1', title: '', subtitle: '', badge: '', image: '',
       priceMode: 'none', bundlePrice: '', percent: '', amount: '', freeShipping: false, preselected: false,
-      scope: 'some', products, provMode: 'all', provCodes: [],
+      // Las demás ofertas valen para todos los productos: esta también.
+      scope: products.length && offers.every((o) => o.scope !== 'all') ? 'some' : 'all', products: offers.some((o) => o.scope === 'all') ? [] : products,
+      provMode: 'all', provCodes: [],
       customColors: false, border: 'solid', borderColor: '#4f6b94', bg: '#ffffff', animation: 'none', animationSpeed: 'normal',
       badgeColor: '', badgeSide: 'right', badgeTimer: '',
     };
@@ -677,6 +680,9 @@ export default function Offers() {
                   <Color label="Descuento («-10 %» y «Ahorras»): texto" value={card.saveColor} onChange={(v) => { setCard({ ...card, saveColor: v }); setDirty(true); }} />
                   <Checkbox label="Mostrar el precio de antes tachado" checked={card.showCompare} onChange={(v) => { setCard({ ...card, showCompare: v }); setDirty(true); }} />
                   <Checkbox label="Mostrar el descuento («-X %» / «Ahorras X %»)" checked={card.showSave} onChange={(v) => { setCard({ ...card, showSave: v }); setDirty(true); }} />
+                  <TextField label="Texto del ahorro" value={card.saveText ?? ''} autoComplete="off" maxLength={60} placeholder="Ahorras {porcentaje}"
+                    helpText="Vacío = el de siempre. Usa {porcentaje} (18%) y {monto} (RD$648). Ej.: «Te ahorras {monto}» o «{porcentaje} menos»."
+                    onChange={(v) => { setCard({ ...card, saveText: v }); setDirty(true); }} />
                 </BlockStack>
               )}
 

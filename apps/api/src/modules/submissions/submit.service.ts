@@ -378,7 +378,7 @@ export class SubmitService {
     const version = await this.prisma.formVersion.findUnique({ where: { id: dto.formVersionId }, select: { schema: true } }).catch(() => null);
     const schema = Array.isArray(version?.schema) ? (version!.schema as Field[]) : [];
     // «location» guarda el modo (GPS / escrita): la dirección y el mapa van aparte.
-    const SKIP = new Set(['heading', 'subheading', 'richtext', 'divider', 'html', 'image', 'video', 'map', 'file', 'discount', 'location']);
+    const SKIP = new Set(['heading', 'subheading', 'richtext', 'divider', 'html', 'image', 'video', 'map', 'file', 'discount', 'location', 'summary']);
     const out: { label: string; value: string }[] = [];
     const used = new Set<string>();
     const text = (v: unknown) => (v == null ? '' : typeof v === 'boolean' ? (v ? 'Sí' : '') : String(v)).trim();

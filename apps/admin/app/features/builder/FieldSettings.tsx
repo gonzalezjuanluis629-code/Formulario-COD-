@@ -101,7 +101,7 @@ export function FieldSettings({
       </InlineStack>
 
       {/* ── Contenido (títulos, párrafos, imágenes…) ── */}
-      {isContent && field.type !== 'divider' && (
+      {isContent && field.type !== 'divider' && field.type !== 'summary' && (
         <TextField
           label={
             field.type === 'image' ? 'Enlace (URL) de la imagen'
@@ -121,6 +121,9 @@ export function FieldSettings({
       )}
       {field.type === 'divider' && (
         <Text as="p" tone="subdued">Una línea para separar secciones del formulario. No tiene opciones.</Text>
+      )}
+      {field.type === 'summary' && (
+        <Text as="p" tone="subdued">Muestra el subtotal, el descuento, el envío y el total del pedido (lo mismo que se cobra). Muévelo con las flechas para ponerlo donde quieras.</Text>
       )}
       {TEXT_TYPES.includes(field.type) && <LookEditor field={field} onChange={onChange} />}
 

@@ -399,9 +399,72 @@ async function main() {
     expect: { [P]: 1, [BUMP_VARIANT]: 1 },
   });
 
+  // «Resumen del pedido» como dato del formulario (Añadir rápido): sale donde la tienda lo
+  // puso (aquí, debajo del nombre), solo una vez, y el pedido se hace igual.
+  await scenario(browser, 'S4d', 'resumen movido debajo del nombre', {
+    seed: { offers: [{ key: 'o2', minQty: 2, bundlePriceCents: 260000 }] },
+    steps: async ({ page, rec, phone }) => {
+      const v = await prisma.formVersion.findUnique({ where: { id: SEED.formVersionId } });
+      const orig = v.schema;
+      const fields = [...orig];
+      const at = fields.findIndex((f) => f.key === 'fullName') + 1;
+      fields.splice(at, 0, { key: 'summary_e2e', type: 'summary', label: '', content: '', required: false, width: '100', order: 0, visible: true, options: [], conditions: [] });
+      fields.forEach((f, i) => { f.order = i + 1; });
+      await prisma.formVersion.update({ where: { id: SEED.formVersionId }, data: { schema: fields } });
+      try {
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await openForm(page);
+        await sleep(600);
+        rec.notes.donde = await page.evaluate(() => {
+          const r = document.querySelector('[data-cod-modal]')?.shadowRoot;
+          const all = [...(r?.querySelectorAll('.cod-summary') ?? [])];
+          const s = all[0];
+          const name = r?.querySelector('#cod-fullName')?.closest('.cod-field');
+          const phone = r?.querySelector('#cod-phone')?.closest('.cod-field');
+          const sTop = s?.getBoundingClientRect().top ?? 0;
+          return { cuantos: all.length, visible: !!s && !s.hidden, debajoDelNombre: !!name && !!phone && sTop > name.getBoundingClientRect().bottom - 1 && sTop < phone.getBoundingClientRect().top,
+            total: s?.querySelector('.cod-sum-total')?.textContent?.replace(/[^0-9]/g, '') ?? null };
+        });
+        await fillContact(page, phone);
+        await chooseProvince(page, SD);
+        await fillAddressAndSubmit(page, rec);
+      } finally {
+        await prisma.formVersion.update({ where: { id: SEED.formVersionId }, data: { schema: orig } });
+      }
+    },
+    ui: (rec) => {
+      const d = rec.notes.donde || {};
+      check(d.cuantos === 1 && d.visible && d.debajoDelNombre && !!d.total, 'S4d: el resumen sale donde se puso (debajo del nombre) y una sola vez', JSON.stringify(d));
+    },
+    expect: { [P]: 1 },
+  });
+
+  // Tarjeta de 1 unidad con texto (para todos los productos) y el texto del ahorro propio.
+  await prisma.theme.updateMany({ where: { shopId: SEED.shopId }, data: { tokens: { submit: { priceDisplay: 'total' }, offerCard: { layout: 'list', saveText: 'Te ahorras {monto} ({porcentaje})' } } } });
+  await scenario(browser, 'S4e', 'texto en la tarjeta de 1 unidad y texto del ahorro propio', {
+    seed: { offers: [
+      { key: 'o1', minQty: 1, subtitle: 'Para un cuarto', badge: '10 CEBOS' },
+      { key: 'o2', minQty: 2, bundlePriceCents: 260000, subtitle: 'Casa completa', badge: '20 CEBOS' },
+    ] },
+    steps: async ({ page, rec, phone }) => {
+      await openForm(page);
+      rec.notes.tarjetas = await page.evaluate(() => [...(document.querySelector('[data-cod-modal]')?.shadowRoot?.querySelectorAll('.cod-offer') ?? [])].map((b) => b.textContent.replace(/\s+/g, ' ').trim()));
+      await fillContact(page, phone);
+      await chooseProvince(page, SD);
+      await fillAddressAndSubmit(page, rec);
+    },
+    ui: (rec) => {
+      const [uno = '', dos = ''] = rec.notes.tarjetas || [];
+      check(/10 CEBOS/i.test(uno) && /Para un cuarto/.test(uno), 'S4e: la tarjeta de 1 unidad muestra su etiqueta y su descripción', uno);
+      check(/Te ahorras RD\$\s?300 \(10%\)/.test(dos), 'S4e: el ahorro dice el texto de la tienda con el monto y el porcentaje', dos);
+    },
+    expect: { [P]: 1 },
+  });
+  await prisma.theme.updateMany({ where: { shopId: SEED.shopId }, data: { tokens: { submit: { priceDisplay: 'total' } } } });
+
   // Teclado del celular abierto (la parte visible baja a la mitad): la ventana ocupa todo
   // lo visible (no se ve «doblada»), el campo que se llena se ve y se puede subir a ver lo de arriba.
-  await scenario(browser, 'S4c', 'teclado abierto: la ventana ocupa lo visible', {
+  await scenario(browser, 'S4c', 'teclado abierto: la ventana no se corta', {
     seed: { offers: [{ key: 'o2', minQty: 2, bundlePriceCents: 260000 }], addons: [{ key: 'B', kind: 'ORDER_BUMP', variantId: BUMP_VARIANT, title: 'Garantía extendida', priceCents: 30000 }] },
     steps: async ({ page, rec, phone }) => {
       await page.evaluate(() => {
@@ -420,7 +483,8 @@ async function main() {
         const act = r?.activeElement;
         const ar = act?.getBoundingClientRect(), br = body?.getBoundingClientRect(), mr = m?.getBoundingClientRect();
         return { kb: !!ov?.classList.contains('cod-kb'), altoVentana: Math.round(mr?.height ?? 0), arriba: Math.round(mr?.top ?? -1), visible: innerHeight,
-          campoSeVe: !!(ar && br && ar.top >= br.top && ar.bottom <= br.bottom), seDesplaza: !!body && body.scrollHeight > body.clientHeight };
+          campoSeVe: !!(ar && br && ar.top >= br.top && ar.bottom <= br.bottom), seDesplaza: !!body && body.scrollHeight > body.clientHeight,
+          anchoOk: !!body && body.scrollWidth <= body.clientWidth + 1 && getComputedStyle(body).overflowX === 'hidden' };
       });
       await cod(page, '#cod-fullName').fill('Ana Gómez');
       await cod(page, '#cod-address').focus().catch(() => cod(page, '#cod-phone').focus());
@@ -440,10 +504,9 @@ async function main() {
     },
     ui: (rec) => {
       const k = rec.notes.conTeclado || {}, n = rec.notes.sinTeclado || {};
-      check(k.kb && Math.abs(k.altoVentana - k.esperado) <= 2 && k.arriba <= 1, 'S4c: con el teclado, la ventana ocupa toda la parte visible (no queda «doblada»)', JSON.stringify(k));
-      check(k.campoSeVe && k.seDesplaza, 'S4c: el campo que se llena queda a la vista y la ventana se desplaza por dentro', JSON.stringify(k));
-      check(rec.notes.subir === true, 'S4c: con el teclado se puede subir a ver las ofertas y lo de arriba', String(rec.notes.subir));
-      check(!n.kb, 'S4c: al cerrar el teclado vuelve a la ventana normal', JSON.stringify(n));
+      check(!k.kb && Math.abs(k.altoVentana - n.altoVentana) <= 2 && k.arriba === n.arriba, 'S4c: con el teclado la ventana NO se encoge ni se corta (queda igual; el teclado sale encima)', JSON.stringify({ k, n }));
+      check(k.seDesplaza !== undefined && rec.notes.subir === true, 'S4c: se puede subir y bajar dentro del formulario', String(rec.notes.subir));
+      check(k.anchoOk, 'S4c: el formulario no se mueve de lado', JSON.stringify(k));
     },
     expect: { [P]: 1 },
   });

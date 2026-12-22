@@ -1,5 +1,5 @@
 import {
-  CalendarIcon, CheckboxIcon, DiscountIcon, CheckCircleIcon, ClockIcon, CodeIcon, EmailIcon, HashtagIcon,
+  CalendarIcon, CheckboxIcon, DiscountIcon, ReceiptIcon, CheckCircleIcon, ClockIcon, CodeIcon, EmailIcon, HashtagIcon,
   ImageIcon, ListBulletedIcon, LocationIcon, MinusIcon, PhoneIcon, PlayIcon, SelectIcon,
   TextAlignLeftIcon, TextBlockIcon, TextFontIcon, TextIcon, TextTitleIcon, UploadIcon,
 } from '@shopify/polaris-icons';
@@ -35,6 +35,7 @@ export const FIELD_META: Record<Field['type'], FieldMeta> = {
   divider: { label: 'Separador', icon: MinusIcon, group: 'contenido', hint: 'Línea divisoria' },
   image: { label: 'Imagen', icon: ImageIcon, group: 'contenido', hint: 'Una imagen por URL' },
   video: { label: 'Video', icon: PlayIcon, group: 'contenido', hint: 'Video por URL' },
+  summary: { label: 'Resumen del pedido', icon: ReceiptIcon, group: 'contenido', hint: 'Subtotal, descuento, envío y total' },
   file: { label: 'Subir archivo', icon: UploadIcon, group: 'avanzado', hint: 'El cliente adjunta un archivo' },
   html: { label: 'HTML personalizado', icon: CodeIcon, group: 'avanzado', hint: 'Solo si sabes HTML' },
   map: { label: 'Mapa (antiguo)', icon: LocationIcon, group: 'avanzado', hint: 'Usa «Ubicación con mapa»' },
@@ -52,7 +53,7 @@ export const GROUPS: { id: FieldMeta['group']; title: string }[] = [
 ];
 
 /** Bloques que no piden datos al cliente (solo muestran contenido). */
-export const CONTENT_TYPES: Field['type'][] = ['heading', 'subheading', 'richtext', 'divider', 'html', 'image', 'video'];
+export const CONTENT_TYPES: Field['type'][] = ['heading', 'subheading', 'richtext', 'divider', 'html', 'image', 'video', 'summary'];
 export const OPTION_TYPES: Field['type'][] = ['select', 'radio', 'multiselect'];
 
 /** Texto que identifica el campo en la lista. */
