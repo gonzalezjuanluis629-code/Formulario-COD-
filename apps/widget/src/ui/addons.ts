@@ -145,7 +145,8 @@ function renderBump(a: Addon, state: FormState, onChange: () => void): HTMLEleme
       ${a.description ? `<small>${esc(a.description)}</small>` : ''}
       ${priceTag(a, 'cod-bump-price')}
     </span>
-    ${a.image ? `<img class="cod-bump-img" src="${esc(a.image)}" alt="" loading="lazy">` : ''}`;
+    ${a.image ? `<img class="cod-bump-img" src="${esc(a.image)}" alt="" loading="lazy">` : ''}
+    ${addedNote(a)}`;
   animate(el, a);
   addTag(el, a);
   // Al volver a pintarse (cambió la provincia), sigue marcado si ya lo estaba.
@@ -175,7 +176,8 @@ function renderUpsell(a: Addon, downsell: Addon | null, state: FormState, onChan
       ${a.description ? `<small>${esc(a.description)}</small>` : ''}
       ${priceTag(a, 'cod-upsell-price')}
     </div>
-    <button type="button" class="cod-upsell-add">Añadir</button>`;
+    <button type="button" class="cod-upsell-add">Añadir</button>
+    ${addedNote(a)}`;
   animate(el, a);
   addTag(el, a);
 
@@ -199,6 +201,16 @@ function renderUpsell(a: Addon, downsell: Addon | null, state: FormState, onChan
     onChange();
   });
   return el;
+}
+
+/**
+ * «✓ Agregado a tu pedido · +RD$1,250»: se ve solo cuando el extra está marcado,
+ * para que el cliente note que lo eligió (y por qué el total subió). Antes
+ * solo cambiaba la casilla y muchos no se daban cuenta.
+ */
+function addedNote(a: Addon): string {
+  const plus = a.priceCents > 0 ? ` · <b>+${money(a.priceCents)}</b>` : '';
+  return `<span class="cod-added" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="12"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Agregado a tu pedido${plus}</span>`;
 }
 
 function toggleAddon(state: FormState, a: Addon, on: boolean): void {

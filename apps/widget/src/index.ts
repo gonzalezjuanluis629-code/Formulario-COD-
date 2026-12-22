@@ -412,7 +412,20 @@ function openModal(shadow: ShadowRoot | null, config: WidgetConfig, renderInto: 
   // La capa sigue la parte visible de la pantalla (cambia al abrir el teclado).
   const vv = window.visualViewport;
   // Una sola escritura por cuadro y solo si cambió (el scroll dispara muchísimos eventos).
-  let fitTop = -1, fitH = -1, fitRaf = 0;
+  let fitTop = -1, fitH = -1, fitRaf = 0, keyboard = false;
+  // Teclado abierto (la parte visible es mucho más baja que la pantalla): la
+  // ventana pasa a ocupar TODO lo visible, sin el margen de arriba ni la forma de
+  // hoja (antes se veía «doblada a la mitad»), y el campo que se está llenando
+  // queda a la vista con espacio para ver lo de arriba.
+  const showFocused = () => {
+    const el = pshadow.activeElement as HTMLElement | null;
+    if (!el || !modal.contains(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    const body = modal.querySelector<HTMLElement>('.cod-modal-body');
+    if (!body) return;
+    const r = el.getBoundingClientRect(), b = body.getBoundingClientRect();
+    // Fuera de la vista (o pegado al borde): se centra dentro de la ventana, sin mover la página.
+    if (r.top < b.top + 8 || r.bottom > b.bottom - 8) body.scrollTop += (r.top + r.height / 2) - (b.top + b.height / 2);
+  };
   const fit = () => {
     if (!vv || fitRaf) return;
     fitRaf = requestAnimationFrame(() => {
@@ -420,11 +433,19 @@ function openModal(shadow: ShadowRoot | null, config: WidgetConfig, renderInto: 
       const t = Math.round(vv.offsetTop), h = Math.round(vv.height);
       if (t !== fitTop) { fitTop = t; overlay.style.setProperty('--cod-vv-top', `${t}px`); }
       if (h !== fitH) { fitH = h; overlay.style.setProperty('--cod-vv-h', `${h}px`); }
+      const kb = h < window.innerHeight - 120 && h < window.innerHeight * 0.8;
+      if (kb !== keyboard) {
+        keyboard = kb;
+        overlay.classList.toggle('cod-kb', kb);
+        if (kb) requestAnimationFrame(showFocused);
+      }
     });
   };
   if (vv) { fitTop = Math.round(vv.offsetTop); fitH = Math.round(vv.height); overlay.style.setProperty('--cod-vv-top', `${fitTop}px`); overlay.style.setProperty('--cod-vv-h', `${fitH}px`); }
   vv?.addEventListener('resize', fit, { passive: true });
   vv?.addEventListener('scroll', fit, { passive: true });
+  // Con el teclado ya abierto, al pasar a otro campo también queda a la vista.
+  overlay.addEventListener('focusin', () => { if (keyboard) window.setTimeout(showFocused, 280); });
   const pausedHosts = [...document.querySelectorAll<HTMLElement>('[data-cod-form]')];
   pausedHosts.forEach((h) => h.setAttribute('data-cod-paused', ''));
 

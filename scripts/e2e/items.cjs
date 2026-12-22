@@ -97,6 +97,7 @@ async function seedScenario({ offers = [], addons = [] }) {
           kind: a.kind, variantId: a.variantId, title: a.title, priceCents: a.priceCents, qty: 1,
           minCartCents: a.minCartCents ?? 0, replacesId: a.replaces ? ids[a.replaces] : null, provinces: a.provinces ?? ALL,
           ...(a.days ? { days: a.days } : {}),
+          ...(a.style ? { style: a.style } : {}),
         },
       },
     });
@@ -348,6 +349,85 @@ async function main() {
       check(shown || !inBody, 'S4: no se manda un extra que ya no se ve en el formulario', `se ve: ${shown} · va en /submit: ${inBody}`);
     },
     // El extra dejó de ofrecerse (1 unidad < mínimo) y ya no se ve: no entra.
+    expect: { [P]: 1 },
+  });
+
+  // Extra MARCADO: se tiene que notar (borde verde, fondo verde y «Agregado a tu pedido · +RD$300»).
+  await scenario(browser, 'S4b', 'extra marcado se ve claro', {
+    seed: { addons: [{ key: 'B', kind: 'ORDER_BUMP', variantId: BUMP_VARIANT, title: 'Garantía extendida', priceCents: 30000, style: { border: 'dashed', borderColor: '#1f2937', bg: '#ffffff', animation: 'none', animationSpeed: 'normal', badgeText: '', badgeColor: '', badgeSide: 'right', badgeTimer: 0 } }] },
+    steps: async ({ page, rec, phone }) => {
+      const look = () => page.evaluate(() => {
+        const el = document.querySelector('[data-cod-modal]')?.shadowRoot?.querySelector('[data-addon-id]');
+        const note = el?.querySelector('.cod-added');
+        const cs = el ? getComputedStyle(el) : null;
+        return { on: el?.classList.contains('cod-bump-on'), nota: note && getComputedStyle(note).display !== 'none' ? note.textContent.trim() : null,
+          borde: cs ? `${cs.borderTopStyle} ${cs.borderTopColor}` : null, fondo: cs?.backgroundColor ?? null };
+      });
+      await openForm(page);
+      rec.notes.antes = await look();
+      await addonEl(page, 'Garantía extendida').locator('.cod-bump-box').click();
+      rec.notes.marcado = await look();
+      if (process.env.E2E_SCREENSHOT_DIR) await cod(page, '[data-addon-id]').screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, 'extra-marcado.png') });
+      await addonEl(page, 'Garantía extendida').locator('.cod-bump-box').click();
+      rec.notes.desmarcado = await look();
+      await addonEl(page, 'Garantía extendida').locator('.cod-bump-box').click();
+      await fillContact(page, phone);
+      await chooseProvince(page, SD);
+      await fillAddressAndSubmit(page, rec);
+    },
+    ui: (rec) => {
+      const { antes = {}, marcado = {}, desmarcado = {} } = rec.notes;
+      check(!antes.on && !antes.nota && /dashed/.test(antes.borde || ''), 'S4b: sin marcar se ve como lo diseñó la tienda (sin aviso)', JSON.stringify(antes));
+      check(marcado.on && /Agregado a tu pedido/.test(marcado.nota || '') && /\+RD\$\s?300/.test(marcado.nota || ''), 'S4b: marcado dice «Agregado a tu pedido · +RD$300»', JSON.stringify(marcado));
+      check(/solid/.test(marcado.borde || '') && marcado.fondo !== antes.fondo, 'S4b: marcado cambia el borde a sólido y el fondo', JSON.stringify({ antes, marcado }));
+      check(!desmarcado.on && !desmarcado.nota, 'S4b: al quitarlo, el aviso desaparece', JSON.stringify(desmarcado));
+    },
+    expect: { [P]: 1, [BUMP_VARIANT]: 1 },
+  });
+
+  // Teclado del celular abierto (la parte visible baja a la mitad): la ventana ocupa todo
+  // lo visible (no se ve «doblada»), el campo que se llena se ve y se puede subir a ver lo de arriba.
+  await scenario(browser, 'S4c', 'teclado abierto: la ventana ocupa lo visible', {
+    seed: { offers: [{ key: 'o2', minQty: 2, bundlePriceCents: 260000 }], addons: [{ key: 'B', kind: 'ORDER_BUMP', variantId: BUMP_VARIANT, title: 'Garantía extendida', priceCents: 30000 }] },
+    steps: async ({ page, rec, phone }) => {
+      await page.evaluate(() => {
+        const fake = new EventTarget();
+        fake.offsetTop = 0; fake.offsetLeft = 0; fake.pageTop = 0; fake.scale = 1; fake.width = innerWidth; fake.height = innerHeight;
+        Object.defineProperty(window, 'visualViewport', { value: fake, configurable: true });
+        window.__kb = (h) => { fake.height = h; fake.dispatchEvent(new Event('resize')); };
+      });
+      await openForm(page);
+      const look = () => page.evaluate(() => {
+        const r = document.querySelector('[data-cod-modal]')?.shadowRoot;
+        const ov = r?.querySelector('.cod-modal-overlay'), m = r?.querySelector('.cod-modal'), body = r?.querySelector('.cod-modal-body');
+        const act = r?.activeElement;
+        const ar = act?.getBoundingClientRect(), br = body?.getBoundingClientRect(), mr = m?.getBoundingClientRect();
+        return { kb: !!ov?.classList.contains('cod-kb'), altoVentana: Math.round(mr?.height ?? 0), arriba: Math.round(mr?.top ?? -1), visible: innerHeight,
+          campoSeVe: !!(ar && br && ar.top >= br.top && ar.bottom <= br.bottom), seDesplaza: !!body && body.scrollHeight > body.clientHeight };
+      });
+      await cod(page, '#cod-fullName').fill('Ana Gómez');
+      await cod(page, '#cod-address').focus().catch(() => cod(page, '#cod-phone').focus());
+      await page.evaluate(() => window.__kb(Math.round(innerHeight * 0.48)));
+      await sleep(250);
+      rec.notes.conTeclado = await look();
+      rec.notes.conTeclado.esperado = await page.evaluate(() => Math.round(innerHeight * 0.48));
+      if (process.env.E2E_SCREENSHOT_DIR) await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, 'teclado-abierto.png') });
+      // Se puede subir a ver lo de arriba (ofertas, nombre).
+      rec.notes.subir = await page.evaluate(() => { const b = document.querySelector('[data-cod-modal]')?.shadowRoot?.querySelector('.cod-modal-body'); b.scrollTop = 0; return b.scrollTop === 0 && !!b.querySelector('.cod-offer'); });
+      await page.evaluate(() => window.__kb(innerHeight));
+      await sleep(250);
+      rec.notes.sinTeclado = await look();
+      await fillContact(page, phone).catch(async () => { await cod(page, '#cod-phone').pressSequentially(phone, { delay: 10 }); });
+      await chooseProvince(page, SD);
+      await fillAddressAndSubmit(page, rec);
+    },
+    ui: (rec) => {
+      const k = rec.notes.conTeclado || {}, n = rec.notes.sinTeclado || {};
+      check(k.kb && Math.abs(k.altoVentana - k.esperado) <= 2 && k.arriba <= 1, 'S4c: con el teclado, la ventana ocupa toda la parte visible (no queda «doblada»)', JSON.stringify(k));
+      check(k.campoSeVe && k.seDesplaza, 'S4c: el campo que se llena queda a la vista y la ventana se desplaza por dentro', JSON.stringify(k));
+      check(rec.notes.subir === true, 'S4c: con el teclado se puede subir a ver las ofertas y lo de arriba', String(rec.notes.subir));
+      check(!n.kb, 'S4c: al cerrar el teclado vuelve a la ventana normal', JSON.stringify(n));
+    },
     expect: { [P]: 1 },
   });
 

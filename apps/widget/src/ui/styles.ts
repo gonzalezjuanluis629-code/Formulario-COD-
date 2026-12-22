@@ -353,14 +353,26 @@ ${cardAnimationCss('cod-card', '.cod-bump-on,.cod-upsell-on')}
 .cod-bump{position:relative;display:flex;align-items:center;gap:12px;padding:14px 14px;cursor:pointer;
   border-radius:var(--cod-radius);transition:transform .15s var(--cod-ease),box-shadow .2s var(--cod-ease)}
 .cod-bump:active{transform:scale(.99)}
-.cod-bump-on{box-shadow:0 0 0 3px color-mix(in srgb,var(--cod-ok) 22%,transparent)}
+.cod-bump{flex-wrap:wrap}
+/* Marcado: se nota a simple vista (borde verde sólido, fondo verde suave y «Agregado a tu pedido»).
+   Gana sobre el borde y el fondo que eligió el comerciante, que van en el estilo de la tarjeta. */
+.cod-bump-on,.cod-upsell-on{border:2px solid var(--cod-ok)!important;
+  background:color-mix(in srgb,var(--cod-ok) 9%,var(--cod-surface,#fff))!important;
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--cod-ok) 20%,transparent)}
+.cod-bump-on .cod-card-march,.cod-upsell-on .cod-card-march{display:none}
+.cod-added{display:none;flex-basis:100%;align-items:center;gap:6px;margin-top:2px;padding:6px 10px;border-radius:9px;
+  background:var(--cod-ok);color:#fff;font-size:12.5px;font-weight:700;line-height:1.25}
+.cod-added svg{flex-shrink:0}
+.cod-added b{font-weight:800}
+.cod-bump-on .cod-added,.cod-upsell-on .cod-added{display:flex;animation:cod-in .25s var(--cod-ease) both}
+@media (prefers-reduced-motion:reduce){.cod-bump-on .cod-added,.cod-upsell-on .cod-added{animation:none}}
 .cod-bump input{position:absolute;opacity:0;width:0;height:0}
-.cod-bump-box{flex-shrink:0;width:22px;height:22px;border:2px solid #9a9a9a;border-radius:6px;background:#fff;position:relative;
+.cod-bump-box{flex-shrink:0;width:24px;height:24px;border:2px solid #9a9a9a;border-radius:6px;background:#fff;position:relative;
   transition:background .2s,border-color .2s}
 .cod-bump input:checked+.cod-bump-box{background:var(--cod-ok);border-color:var(--cod-ok);animation:cod-bump-pop .3s cubic-bezier(.34,1.56,.64,1)}
 @keyframes cod-bump-pop{0%{transform:scale(.7)}60%{transform:scale(1.15)}100%{transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){.cod-bump input:checked+.cod-bump-box{animation:none}}
-.cod-bump input:checked+.cod-bump-box::after{content:'';position:absolute;left:6px;top:2px;width:5px;height:10px;
+.cod-bump input:checked+.cod-bump-box::after{content:'';position:absolute;left:7px;top:3px;width:5px;height:10px;
   border:2px solid #fff;border-top:0;border-left:0;transform:rotate(45deg)}
 .cod-bump-img{width:56px;height:56px;object-fit:contain;border-radius:8px;flex-shrink:0}
 .cod-bump-text{flex:1;min-width:0}
@@ -372,7 +384,7 @@ ${cardAnimationCss('cod-card', '.cod-bump-on,.cod-upsell-on')}
 
 .cod-upsell{position:relative;display:flex;align-items:center;gap:11px;padding:12px 13px;
   border-radius:var(--cod-radius);background:var(--cod-surface);animation:cod-in .3s var(--cod-ease) both}
-.cod-upsell-on{box-shadow:0 0 0 3px color-mix(in srgb,var(--cod-ok) 22%,transparent)}
+.cod-upsell{flex-wrap:wrap}
 .cod-upsell-img{width:52px;height:52px;object-fit:cover;border-radius:8px;flex-shrink:0}
 .cod-upsell-body{flex:1;min-width:0}
 .cod-upsell-body b{display:block;font-size:13.5px;line-height:1.3}
@@ -404,8 +416,22 @@ ${cardAnimationCss('cod-card', '.cod-bump-on,.cod-upsell-on')}
 .cod-modal-close{position:absolute;top:8px;right:10px;z-index:2;display:grid;place-items:center;width:34px;height:34px;
   border:0;border-radius:50%;background:rgba(0,0,0,.07);color:var(--cod-text);cursor:pointer;padding:0}
 .cod-modal-close svg{width:18px;height:18px}
-.cod-modal-body{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 14px 14px}
+.cod-modal-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 14px 14px;
+  touch-action:pan-y}
+/* Nada dentro de la ventana puede ser más ancho que ella (antes, en el iPhone, algo que se salía un poco
+   —un bloque de HTML de la tienda, una animación— dejaba mover el formulario de lado y se veía cortado). */
+.cod-modal-body>.cod-root{max-width:100%;overflow-x:clip}
+.cod-modal-body img,.cod-modal-body video,.cod-modal-body iframe{max-width:100%}
 .cod-modal-body .cod-root{box-shadow:none;padding:0 8px 8px}
+/* Teclado abierto: la ventana ocupa toda la parte visible (sin el margen de arriba
+   ni las esquinas de hoja) y se desplaza por dentro para ver lo de arriba. */
+.cod-modal-overlay.cod-kb{padding:0;align-items:stretch}
+.cod-modal-overlay.cod-kb .cod-modal{max-height:none;height:100%;max-width:none;border-radius:0;transform:none;transition:none;box-shadow:none}
+.cod-modal-overlay.cod-kb .cod-modal-head{height:40px}
+.cod-modal-overlay.cod-kb .cod-modal-head::before{display:none}
+.cod-modal-overlay.cod-kb .cod-modal-close{top:4px}
+.cod-modal-overlay.cod-kb .cod-modal-body{padding-bottom:24px}
+.cod-modal-overlay.cod-kb .cod-modal-body>.cod-root{max-width:520px;margin:0 auto}
 /* Desde abajo: en computadora se centra como ventana. */
 @media(min-width:540px){
   .cod-mode-sheet{align-items:center}
