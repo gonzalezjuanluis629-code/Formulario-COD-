@@ -340,6 +340,15 @@ ${cardAnimationCss('cod-card', '.cod-bump-on,.cod-upsell-on')}
   .cod-offers-photo .cod-offer-q,.cod-offer-sv,.cod-offer-sub{font-size:clamp(7.5px,10.5cqi,10px)}
 }
 .cod-addons{display:grid;gap:9px;margin-top:4px}
+/* Resumen del pedido: pequeño, encima del botón. */
+.cod-summary{margin-top:12px;padding:8px 12px;border:1px solid var(--cod-border);border-radius:var(--cod-radius);
+  background:var(--cod-field);font-size:12.5px;line-height:1.35;color:var(--cod-muted)}
+.cod-summary[hidden]{display:none}
+.cod-sum-row{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
+.cod-sum-row span:last-child{font-variant-numeric:tabular-nums;color:var(--cod-text);font-weight:600;white-space:nowrap}
+.cod-sum-off span:last-child{color:var(--cod-ok)}
+.cod-sum-total{margin-top:4px;padding-top:6px;border-top:1px dashed var(--cod-border);font-size:14px;color:var(--cod-text);font-weight:800}
+.cod-sum-total span:last-child{font-weight:800}
 .cod-has-tag{margin-top:12px}
 .cod-tag{position:absolute;top:-12px;z-index:3;display:inline-flex;align-items:center;gap:6px;max-width:calc(100% - 24px);
   padding:4px 10px;border-radius:999px;background:var(--tag-bg,#e11d48);color:#fff;font-size:11.5px;font-weight:800;line-height:1.2;

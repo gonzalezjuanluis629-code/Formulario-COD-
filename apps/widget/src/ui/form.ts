@@ -38,6 +38,7 @@ export function renderForm(
       <div class="cod-offers-slot"></div>
       <div class="cod-fields cod-fields-main"></div>
       <div class="cod-addons-slot"></div>
+      ${config.tokens.orderSummary?.show !== false ? '<div class="cod-summary" hidden aria-live="polite"></div>' : ''}
       <div class="cod-form-error" role="alert"></div>
       <button type="submit" class="cod-submit cod-submit-anim-${config.tokens.submit.animation}${config.tokens.submit.depth ? ' cod-depth' : ''}">
         <span class="cod-submit-label">${esc(config.tokens.submit.text)}</span>
@@ -104,7 +105,7 @@ export function renderForm(
     void import('./help').then(({ setupHelp }) => setupHelp(root, config, state)).catch(() => undefined);
   }
 
-  state.onQuote(() => paintPrice(root, state));
+  state.onQuote(() => { paintPrice(root, state); paintSummary(root, state); });
   // El servidor dejó de cobrar un extra marcado (p. ej. pasó la medianoche y hoy no
   // es su día): se quita del formulario y se recotiza sin él.
   let closed = 0;
@@ -162,6 +163,29 @@ export function renderForm(
 }
 
 const GIFT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg>';
+
+/**
+ * Resumen pequeño encima del botón: Subtotal · Extras · Descuento · Envío ·
+ * Total, con lo que cotizó el servidor (lo mismo que se cobra).
+ */
+function paintSummary(root: HTMLElement, state: FormState): void {
+  const el = root.querySelector<HTMLElement>('.cod-summary');
+  const q = state.quote;
+  if (!el) return;
+  if (!q) { el.hidden = true; return; }
+  const cur = q.currency;
+  const row = (label: string, value: string, cls = '') => `<div class="cod-sum-row${cls ? ` ${cls}` : ''}"><span>${esc(label)}</span><span>${value}</span></div>`;
+  const rows = [
+    row('Subtotal', money(q.subtotalCents, cur)),
+    q.addonsCents > 0 ? row('Extras', money(q.addonsCents, cur)) : '',
+    q.discountCents > 0 ? row('Descuento', `−${money(q.discountCents, cur)}`, 'cod-sum-off') : '',
+    row('Envío', q.shippingCents > 0 ? money(q.shippingCents, cur) : 'Gratis', q.shippingCents > 0 ? '' : 'cod-sum-off'),
+    q.codFeeCents > 0 ? row(state.config.settings.codFeeLabel || 'Recargo contra entrega', money(q.codFeeCents, cur)) : '',
+    row('Total', money(q.totalCents, cur), 'cod-sum-total'),
+  ].join('');
+  if (el.innerHTML !== rows) el.innerHTML = rows;
+  el.hidden = false;
+}
 
 /** «Finalizar pedido · RD$ 2,140» con el precio que dio el servidor. */
 function paintPrice(root: HTMLElement, state: FormState): void {
@@ -426,8 +450,9 @@ function update(root: HTMLElement, state: FormState): void {
       el.classList.toggle('cod-hidden', !show);
     });
 
-    if (state.config.tokens.submit.priceDisplay !== 'none') state.requestQuote();
+    if (state.config.tokens.submit.priceDisplay !== 'none' || state.config.tokens.orderSummary?.show !== false) state.requestQuote();
     paintPrice(root, state);
+    paintSummary(root, state);
 
     const bar = root.querySelector<HTMLElement>('.cod-progress span');
     if (bar) {

@@ -438,6 +438,8 @@ export default function EditorFacil() {
   const setColor = (c: string) => upTok((t) => ({ ...t, trigger: { ...t.trigger, bg: c, bgType: 'solid' }, submit: { ...t.submit, bg: c, bgType: 'solid' } }));
   const showPrice = tok.submit.priceDisplay !== 'none';
   const setShowPrice = (v: boolean) => upTok((t) => ({ ...t, submit: { ...t.submit, priceDisplay: v ? 'total' : 'none' } }));
+  const showSummary = tok.orderSummary?.show !== false;
+  const setShowSummary = (v: boolean) => upTok((t) => ({ ...t, orderSummary: { ...(t.orderSummary ?? {}), show: v } }));
   const offerColor = tok.offerCard.accent;
   const setOfferColor = (c: string) => upTok((t) => ({ ...t, offerCard: { ...t.offerCard, accent: c } }));
   const saveBg = tok.offerCard.saveBg;
@@ -777,6 +779,10 @@ export default function EditorFacil() {
             <label className={`ef-pill big${showPrice ? ' on' : ''}`}>
               <input type="checkbox" checked={showPrice} onChange={(e) => { setShowPrice(e.target.checked); touch(); }} />
               {showPrice && <Ic s={CheckIcon} size={16} />}Mostrar el total en el botón de confirmar
+            </label>
+            <label className={`ef-pill big${showSummary ? ' on' : ''}`}>
+              <input type="checkbox" checked={showSummary} onChange={(e) => { setShowSummary(e.target.checked); touch(); }} />
+              {showSummary && <Ic s={CheckIcon} size={16} />}Mostrar el resumen (subtotal, descuento, envío y total) encima del botón
             </label>
             <span className="ef-label">¿Cómo aparece el formulario al tocar el botón?</span>
             <DisplayPicker value={display} onChange={(v) => { setDisplay(v); touch(); }} />

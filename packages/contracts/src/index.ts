@@ -273,6 +273,8 @@ export const ThemeTokensSchema = z.object({
   /** Cómo aparece el formulario al tocar el botón: desde abajo, ventana flotante o página completa. */
   display: z.enum(['sheet', 'popup', 'page']).default('sheet'),
   customCss: z.string().default(''),
+  /** Resumen pequeño encima del botón: subtotal, descuento, envío y total. */
+  orderSummary: z.object({ show: z.boolean().default(true) }).default({}),
   /** Botones (trigger y submit) totalmente configurables. */
   trigger: TriggerButtonSchema.default({}),
   submit: SubmitButtonSchema.default({}),

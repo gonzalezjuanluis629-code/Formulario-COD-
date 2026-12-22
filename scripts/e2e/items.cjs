@@ -367,6 +367,14 @@ async function main() {
       rec.notes.antes = await look();
       await addonEl(page, 'Garantía extendida').locator('.cod-bump-box').click();
       rec.notes.marcado = await look();
+      await sleep(600);
+      rec.notes.resumen = await page.evaluate(() => {
+        const r = document.querySelector('[data-cod-modal]')?.shadowRoot;
+        const rows = [...(r?.querySelectorAll('.cod-summary .cod-sum-row') ?? [])].map((x) => x.textContent.replace(/\s+/g, ' ').trim());
+        const box = r?.querySelector('.cod-summary');
+        return { visible: !!box && !box.hidden, rows, alto: Math.round(box?.getBoundingClientRect().height ?? 0), boton: r?.querySelector('.cod-submit-price')?.textContent?.replace(/[^0-9]/g, '') ?? null };
+      });
+      if (process.env.E2E_SCREENSHOT_DIR) await cod(page, '.cod-summary').screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, 'resumen.png') }).catch(() => {});
       if (process.env.E2E_SCREENSHOT_DIR) await cod(page, '[data-addon-id]').screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, 'extra-marcado.png') });
       await addonEl(page, 'Garantía extendida').locator('.cod-bump-box').click();
       rec.notes.desmarcado = await look();
@@ -381,6 +389,12 @@ async function main() {
       check(marcado.on && /Agregado a tu pedido/.test(marcado.nota || '') && /\+RD\$\s?300/.test(marcado.nota || ''), 'S4b: marcado dice «Agregado a tu pedido · +RD$300»', JSON.stringify(marcado));
       check(/solid/.test(marcado.borde || '') && marcado.fondo !== antes.fondo, 'S4b: marcado cambia el borde a sólido y el fondo', JSON.stringify({ antes, marcado }));
       check(!desmarcado.on && !desmarcado.nota, 'S4b: al quitarlo, el aviso desaparece', JSON.stringify(desmarcado));
+      const res = rec.notes.resumen || {};
+      const total = (res.rows || []).find((x) => /^Total/.test(x))?.replace(/[^0-9]/g, '');
+      check(res.visible && res.rows.some((x) => /^Subtotal/.test(x)) && res.rows.some((x) => /^Extras.*300/.test(x)) && res.rows.some((x) => /^Envío/.test(x)) && !!total,
+        'S4b: el resumen muestra subtotal, extras, envío y total', JSON.stringify(res));
+      check(!!total && total === res.boton, 'S4b: el total del resumen es el mismo del botón', `resumen ${total} · botón ${res.boton}`);
+      check(res.alto > 0 && res.alto < 140, 'S4b: el resumen es pequeño', `alto ${res.alto}px`);
     },
     expect: { [P]: 1, [BUMP_VARIANT]: 1 },
   });
