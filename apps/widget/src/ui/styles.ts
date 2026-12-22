@@ -36,8 +36,9 @@ export const CSS = `
 .cod-modal .cod-field{animation:none}
 /* Mientras el cliente escribe, las animaciones que se repiten se detienen: el teclado y el
    desplazamiento van fluidos. Vuelven al salir del campo. */
-.cod-form:focus-within .cod-submit,.cod-form:focus-within .cod-submit::before,.cod-form:focus-within .cod-submit::after,
-.cod-form:focus-within .cod-seg-btn::after{animation-play-state:paused!important}
+/* Todas: botón, tarjetas de ofertas, extras, bordes que caminan… (cada cuadro de una
+   animación hace que el celular vuelva a pintar la ventana mientras se escribe). */
+.cod-form:focus-within *,.cod-form:focus-within *::before,.cod-form:focus-within *::after{animation-play-state:paused!important}
 /* Con la ventana abierta, el botón de la página (que queda detrás) no se anima. */
 :host([data-cod-paused]) .cod-trigger,:host([data-cod-paused]) .cod-trigger::before,:host([data-cod-paused]) .cod-trigger::after{animation-play-state:paused!important}
 .cod-w50{grid-column:span 6}.cod-w33{grid-column:span 4}.cod-w25{grid-column:span 3}
@@ -411,9 +412,10 @@ ${cardAnimationCss('cod-card', '.cod-bump-on,.cod-upsell-on')}
 
 /* ── Modal (modo popup) ── */
 .cod-ico{display:inline-flex;align-items:center}.cod-ico-svg{width:1.25em;height:1.25em;display:block}
-/* La capa ocupa toda la pantalla y NO cambia con el teclado (el teclado sale encima
-   y el navegador sube el campo que se llena, como en un formulario normal). */
-.cod-modal-overlay{position:fixed;left:0;right:0;top:0;height:100%;
+/* La capa ocupa toda la pantalla y NO se encoge con el teclado (sale encima, como en
+   un formulario normal). Sí sigue el desplazamiento del iPhone (--cod-vv-top) para que
+   no tenga que mover la página con cada letra. */
+.cod-modal-overlay{position:fixed;left:0;right:0;top:var(--cod-vv-top,0px);height:var(--cod-full-h,100%);
   z-index:2147483000;display:flex;align-items:flex-end;justify-content:center;
   background:rgba(0,0,0,.55);opacity:0;transition:opacity .22s var(--cod-ease);overscroll-behavior:contain}
 .cod-modal-overlay.cod-open{opacity:1}
@@ -439,6 +441,9 @@ ${cardAnimationCss('cod-card', '.cod-bump-on,.cod-upsell-on')}
 .cod-modal-body .cod-html{max-width:100%;overflow-x:clip}
 .cod-modal-body img,.cod-modal-body video,.cod-modal-body iframe{max-width:100%}
 .cod-modal-body .cod-root{box-shadow:none;padding:0 12px 14px}
+/* Teclado abierto: debajo del último campo queda el alto del teclado, para poder
+   subirlo por encima de él. */
+.cod-modal-overlay.cod-kb-open .cod-modal-body{padding-bottom:calc(var(--cod-kb-h,0px) + 16px)}
 /* Desde abajo: en computadora se centra como ventana. */
 @media(min-width:540px){
   .cod-mode-sheet{align-items:center}

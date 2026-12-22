@@ -565,15 +565,33 @@ async function main() {
         window.__full = innerHeight;
         Object.defineProperty(window, 'innerHeight', { get: () => fake.height, configurable: true });
         window.__kb = (h) => { fake.height = h; fake.dispatchEvent(new Event('resize')); };
+        // El iPhone sube la página al abrir el teclado (offsetTop del área visible).
+        window.__shift = (t) => { fake.offsetTop = t; fake.dispatchEvent(new Event('scroll')); };
+        Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 5, configurable: true });
+        // Una animación de la página (como las burbujas de la tienda): se detiene con la ventana abierta.
+        const st = document.createElement('style'); st.textContent = '@keyframes e2eBob{to{transform:translateY(4px)}}#e2e-anim{animation:e2eBob 1s infinite alternate}';
+        document.head.appendChild(st);
+        const d = document.createElement('div'); d.id = 'e2e-anim'; d.textContent = 'x'; document.querySelector('main')?.appendChild(d) ?? document.body.prepend(d);
       });
       await openForm(page);
+      rec.notes.paginaAbierta = await page.evaluate(() => document.getElementById('e2e-anim')?.getAnimations()[0]?.playState ?? null);
+      // Con la ventana abierta y quieta, nada de la página cambia sin parar (antes el botón
+      // flotante se vigilaba a sí mismo y escribía ~40 veces por segundo).
+      rec.notes.cambiosQuieto = await page.evaluate(() => new Promise((res) => {
+        let n = 0; const mo = new MutationObserver((m) => { n += m.length; });
+        mo.observe(document.body, { subtree: true, attributes: true, childList: true });
+        setTimeout(() => { mo.disconnect(); res(n); }, 1500);
+      }));
       const look = () => page.evaluate(() => {
         const r = document.querySelector('[data-cod-modal]')?.shadowRoot;
         const ov = r?.querySelector('.cod-modal-overlay'), m = r?.querySelector('.cod-modal'), body = r?.querySelector('.cod-modal-body');
         const act = r?.activeElement;
         const ar = act?.getBoundingClientRect(), br = body?.getBoundingClientRect(), mr = m?.getBoundingClientRect();
         return { kb: !!ov?.classList.contains('cod-kb'), altoVentana: Math.round(mr?.height ?? 0), arriba: Math.round(mr?.top ?? -1), visible: innerHeight,
-          campoSeVe: !!(ar && br && ar.top >= br.top && ar.bottom <= br.bottom), seDesplaza: !!body && body.scrollHeight > body.clientHeight,
+          // El campo se ve ENCIMA del teclado (entre el borde de arriba de la ventana y el teclado).
+          campoSeVe: !!(ar && br && ar.top >= Math.max(br.top, visualViewport.offsetTop) && ar.bottom <= Math.min(br.bottom, visualViewport.offsetTop + visualViewport.height)),
+          seDesplaza: !!body && body.scrollHeight > body.clientHeight,
+          capaArriba: Math.round(ov?.getBoundingClientRect().top ?? -1),
           anchoOk: !!body && body.scrollWidth <= body.clientWidth + 1 && getComputedStyle(body).overflowX === 'hidden',
           // El botón crece hasta un 8 % (animación) y tiene sombra: a los lados debe
           // quedar espacio para eso antes del borde que recorta (la ventana).
@@ -590,6 +608,15 @@ async function main() {
       await page.evaluate(() => window.__kb(Math.round(window.__full * 0.48)));
       await sleep(250);
       rec.notes.conTeclado = await look();
+      // El iPhone desplaza la vista 120 px: la ventana la sigue (no tiene que mover la página con cada letra).
+      await page.evaluate(() => window.__shift(120));
+      await sleep(200);
+      rec.notes.desplazado = await look();
+      // Escribir con el teclado abierto: cada letra sin tareas largas.
+      await page.evaluate(() => { window.__long = []; try { new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__long.push(Math.round(e.duration)))).observe({ entryTypes: ['longtask'] }); } catch {} });
+      await cod(page, '#cod-address').pressSequentially('Calle Duarte 25, Los Mina', { delay: 25 });
+      rec.notes.tareasLargas = await page.evaluate(() => window.__long);
+      await page.evaluate(() => window.__shift(0));
       rec.notes.conTeclado.esperado = await page.evaluate(() => Math.round(window.__full * 0.48));
       if (process.env.E2E_SCREENSHOT_DIR) await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, 'teclado-abierto.png') });
       // Se puede subir a ver lo de arriba (ofertas, nombre).
@@ -597,13 +624,24 @@ async function main() {
       await page.evaluate(() => window.__kb(window.__full));
       await sleep(250);
       rec.notes.sinTeclado = await look();
+      // Al cerrar, la página vuelve a animarse; se vuelve a abrir y se sigue.
+      await cod(page, '.cod-modal-close').click();
+      await sleep(500);
+      rec.notes.paginaCerrada = await page.evaluate(() => document.getElementById('e2e-anim')?.getAnimations()[0]?.playState ?? null);
+      await openForm(page);
       await fillContact(page, phone).catch(async () => { await cod(page, '#cod-phone').pressSequentially(phone, { delay: 10 }); });
       await chooseProvince(page, SD);
       await fillAddressAndSubmit(page, rec);
     },
     ui: (rec) => {
       const k = rec.notes.conTeclado || {}, n = rec.notes.sinTeclado || {};
+      const d = rec.notes.desplazado || {};
       check(!k.kb && Math.abs(k.altoVentana - n.altoVentana) <= 2 && k.arriba === n.arriba, 'S4c: con el teclado la ventana NO se encoge ni se corta (queda igual; el teclado sale encima)', JSON.stringify({ k, n }));
+      check(k.campoSeVe === true && d.campoSeVe === true, 'S4c: el campo que se llena se ve encima del teclado', JSON.stringify({ k: k.campoSeVe, d: d.campoSeVe }));
+      check(d.capaArriba === 120 && Math.abs(d.altoVentana - n.altoVentana) <= 2, 'S4c: si el iPhone mueve la vista, la ventana la sigue (no se traba al escribir)', JSON.stringify(d));
+      check(rec.notes.paginaAbierta === 'paused' && rec.notes.paginaCerrada === 'running', 'S4c: las animaciones de la página se detienen con la ventana abierta y vuelven al cerrarla', `${rec.notes.paginaAbierta} → ${rec.notes.paginaCerrada}`);
+      check(rec.notes.cambiosQuieto < 5, 'S4c: con la ventana quieta, la página no cambia sin parar', String(rec.notes.cambiosQuieto));
+      check(Array.isArray(rec.notes.tareasLargas) && !rec.notes.tareasLargas.some((x) => x > 50), 'S4c: escribir no se traba (ninguna tarea larga por letra)', JSON.stringify(rec.notes.tareasLargas));
       check(k.seDesplaza !== undefined && rec.notes.subir === true, 'S4c: se puede subir y bajar dentro del formulario', String(rec.notes.subir));
       check(k.anchoOk, 'S4c: el formulario no se mueve de lado', JSON.stringify(k));
       check(n.botonCabe === true, 'S4c: la sombra y la animación del botón «Finalizar pedido» no se cortan a los lados', JSON.stringify(n.botonCabe));

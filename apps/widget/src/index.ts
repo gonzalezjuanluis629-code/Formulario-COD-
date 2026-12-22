@@ -261,11 +261,17 @@ function ensureFloating(from: HTMLElement): void {
 function hideWhileInlineVisible(floatingHost: HTMLElement): void {
   if (!('IntersectionObserver' in window)) return;
   const visible = new Set<Element>();
+  let lastHide: boolean | null = null;
   const apply = () => {
     for (const el of visible) if (!el.isConnected) visible.delete(el);
     // También se esconde con un carrito lateral o una ventana del tema abiertos:
     // si no, quedaba ENCIMA de sus botones (p. ej. «Comprar ahora» del carrito).
     const hide = visible.size > 0 || overlayOpen() || cartOpen();
+    // Solo si cambia: escribir «aria-hidden» volvía a disparar el observador de abajo
+    // (que vigila aria-hidden) y este volvía a escribir… sin parar, ~40 veces por
+    // segundo mientras la página estaba abierta: el celular se trababa al escribir.
+    if (hide === lastHide) return;
+    lastHide = hide;
     floatingHost.style.opacity = hide ? '0' : '1';
     floatingHost.style.transform = hide ? 'translateY(120%)' : 'none';
     floatingHost.style.pointerEvents = hide ? 'none' : 'auto';
@@ -294,7 +300,9 @@ function hideWhileInlineVisible(floatingHost: HTMLElement): void {
   mo.observe(document.body, { childList: true, subtree: true });
   // Abrir/cerrar carritos y ventanas del tema (cambian clases o aria-hidden).
   let queued = false;
-  new MutationObserver(() => {
+  new MutationObserver((records) => {
+    // Los cambios del propio botón flotante no cuentan (si no, se vigila a sí mismo).
+    if (records.every((r) => r.target === floatingHost)) return;
     if (queued || !floatingHost.isConnected) return;
     queued = true;
     requestAnimationFrame(() => { queued = false; apply(); });
@@ -411,10 +419,55 @@ function openModal(shadow: ShadowRoot | null, config: WidgetConfig, renderInto: 
 
   const overlay = document.createElement('div');
   overlay.className = `cod-modal-overlay cod-mode-${config.tokens.display ?? 'sheet'}`;
-  // La ventana NO cambia de tamaño con el teclado del celular: el teclado sale
-  // encima y el navegador sube solo el campo que se está llenando (como en un
-  // formulario normal). Antes la ventana se encogía a la parte visible y en el
-  // iPhone se veía «cortada».
+  // Teclado del celular: la ventana NO se encoge (el teclado sale encima, como en
+  // un formulario normal), pero SÍ sigue el desplazamiento que hace el iPhone al
+  // abrirlo (--cod-vv-top). Si no, el iPhone movía toda la página para que se viera
+  // el campo y lo volvía a hacer con cada letra: se trababa al escribir. Debajo del
+  // formulario se deja el alto del teclado (--cod-kb-h) para poder subir el campo
+  // por encima de él, y el campo se centra en la parte que se ve.
+  const vv = window.visualViewport;
+  let fitRaf = 0, fitTop = -1, kbH = -1, fitFull = -1;
+  const touch = !!window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+  // Alto de la pantalla SIN teclado (el más alto visto; se reinicia al girar el teléfono).
+  let fullH = Math.round(vv?.height ?? window.innerHeight), fullW = Math.round(vv?.width ?? window.innerWidth);
+  overlay.style.setProperty('--cod-full-h', `${fullH}px`); fitFull = fullH;
+  const showFocused = () => {
+    const el = pshadow.activeElement as HTMLElement | null;
+    if (!el || !modal.contains(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    const body = modal.querySelector<HTMLElement>('.cod-modal-body');
+    if (!body) return;
+    const r = el.getBoundingClientRect(), b = body.getBoundingClientRect();
+    // Lo que se ve de la ventana: entre su borde de arriba y el teclado.
+    const top = Math.max(b.top, vv ? vv.offsetTop : 0);
+    const bottom = Math.min(b.bottom, vv ? vv.offsetTop + vv.height : window.innerHeight);
+    if (r.top < top + 8 || r.bottom > bottom - 8) body.scrollTop += (r.top + r.height / 2) - (top + (bottom - top) / 2);
+  };
+  const fit = () => {
+    if (!vv || fitRaf) return;
+    fitRaf = requestAnimationFrame(() => {
+      fitRaf = 0;
+      const t = Math.round(vv.offsetTop), h = Math.round(vv.height), w = Math.round(vv.width);
+      if (Math.abs(w - fullW) > 40) { fullW = w; fullH = h; } // giró el teléfono
+      // Solo en pantallas táctiles una bajada grande es el teclado; si no, la ventana
+      // sigue el tamaño de la pantalla (p. ej. al achicar la del computador).
+      const open = touch && h < fullH - 120 && h < fullH * 0.8;
+      if (!open) fullH = h;
+      if (fullH !== fitFull) { fitFull = fullH; overlay.style.setProperty('--cod-full-h', `${fullH}px`); }
+      if (t !== fitTop) { fitTop = t; overlay.style.setProperty('--cod-vv-top', `${t}px`); }
+      const k = open ? fullH - h : 0;
+      if (k !== kbH) {
+        const opened = k > 0 && kbH <= 0;
+        kbH = k;
+        overlay.style.setProperty('--cod-kb-h', `${k}px`);
+        overlay.classList.toggle('cod-kb-open', k > 0);
+        if (opened) requestAnimationFrame(showFocused);
+      }
+    });
+  };
+  vv?.addEventListener('resize', fit, { passive: true });
+  vv?.addEventListener('scroll', fit, { passive: true });
+  // Con el teclado ya abierto, al pasar a otro campo también queda a la vista.
+  overlay.addEventListener('focusin', () => { if (kbH > 0) window.setTimeout(showFocused, 280); });
   const pausedHosts = [...document.querySelectorAll<HTMLElement>('[data-cod-form]')];
   pausedHosts.forEach((h) => h.setAttribute('data-cod-paused', ''));
 
@@ -429,6 +482,17 @@ function openModal(shadow: ShadowRoot | null, config: WidgetConfig, renderInto: 
   pshadow.appendChild(overlay);
   const prevOverflow = document.body.style.overflow;
   document.body.style.overflow = 'hidden';
+  // La página queda detrás, tapada: sus animaciones (burbujas, barras, flotantes…)
+  // se detienen mientras la ventana está abierta. Cada cuadro de esas animaciones
+  // hacía que el celular recalculara la página entera y escribir se trababa.
+  // Vuelven tal cual al cerrar.
+  let pagePause = document.getElementById('cod-page-pause');
+  if (!pagePause) {
+    pagePause = document.createElement('style');
+    pagePause.id = 'cod-page-pause';
+    pagePause.textContent = 'body>:not([data-cod-modal]),body>:not([data-cod-modal]) *,body>:not([data-cod-modal]) *::before,body>:not([data-cod-modal]) *::after{animation-play-state:paused!important}';
+    document.head.appendChild(pagePause);
+  }
 
   requestAnimationFrame(() => overlay.classList.add('cod-open'));
 
@@ -465,7 +529,11 @@ function openModal(shadow: ShadowRoot | null, config: WidgetConfig, renderInto: 
     } else if (keepKey) keptForms.delete(keepKey);
     overlay.classList.remove('cod-open');
     document.body.style.overflow = prevOverflow;
+    document.getElementById('cod-page-pause')?.remove();
     document.removeEventListener('keydown', esc);
+    vv?.removeEventListener('resize', fit);
+    vv?.removeEventListener('scroll', fit);
+    if (fitRaf) cancelAnimationFrame(fitRaf);
     pausedHosts.forEach((h) => h.removeAttribute('data-cod-paused'));
     setTimeout(() => portal.remove(), 250);
   };

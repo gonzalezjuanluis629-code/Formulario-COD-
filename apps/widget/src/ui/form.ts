@@ -197,6 +197,10 @@ function paintPrice(root: HTMLElement, state: FormState): void {
   if (!el) return;
   if (!q || !mode || mode === 'none') { el.hidden = true; return; }
   const cents = mode === 'total' ? q.totalCents : q.subtotalCents - q.discountCents + q.addonsCents;
+  // Igual que antes (p. ej. con cada letra que se escribe): no se toca nada.
+  const shownKey = `${cents}|${q.currency}`;
+  if (!el.hidden && el.dataset.shown === shownKey) return;
+  el.dataset.shown = shownKey;
   const dot = document.createElement('span');
   dot.className = 'cod-submit-dot';
   dot.textContent = '· ';
