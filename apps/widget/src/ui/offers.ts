@@ -58,8 +58,10 @@ export function renderOffers(host: HTMLElement, config: WidgetConfig, state: For
   const wrap = document.createElement('div');
   // En fila: todas en una sola línea (más de 4 se deslizan de lado, sin bajar a otra línea).
   // «Con foto»: también en fila, con la foto del producto en cada tarjeta.
-  const photo = style.layout === 'photo';
-  const row = style.layout === 'row' || photo;
+  // El diseño de las tarjetas de ESTE producto (si sus ofertas lo eligieron); si no, el general.
+  const layout = cards.find((o) => o.layout)?.layout ?? style.layout;
+  const photo = layout === 'photo';
+  const row = layout === 'row' || photo;
   const maxCols = photo ? 3 : 4;
   wrap.className = `cod-offers${row ? ` cod-offers-row${photo ? ' cod-offers-photo' : ''}${cards.length > maxCols ? ' cod-offers-scroll' : ''}` : ''}`;
   if (row) wrap.style.setProperty('--cod-offer-cols', String(Math.min(cards.length, maxCols)));

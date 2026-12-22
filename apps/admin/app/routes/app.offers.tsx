@@ -33,6 +33,8 @@ type OfferDraft = {
   customColors: boolean; border: 'solid' | 'dashed' | 'none'; borderColor: string; bg: string;
   animation: CardAnimation; animationSpeed: 'slow' | 'normal' | 'fast';
   badgeColor: string; badgeSide: 'left' | 'right'; badgeTimer: string;
+  /** Cómo se ven las tarjetas de este producto ('' = como en «Estilo», el general). */
+  layout: '' | 'list' | 'row' | 'photo';
 } & ProductScopeDraft & ProvinceDraft & GroupDraft;
 
 /**
@@ -82,6 +84,7 @@ function toOffer(d: OfferDraft): Offer {
     title: d.title, subtitle: d.subtitle, badge: d.badge, preselected: d.preselected,
     image: /^https:\/\/\S+$/i.test(d.image.trim()) ? d.image.trim().slice(0, 1000) : '',
     provinces: provincesOf(d),
+    ...(d.layout ? { layout: d.layout } : {}),
     style: {
       border: d.customColors ? d.border : 'solid',
       borderColor: d.customColors && d.border !== 'none' ? d.borderColor : '',
@@ -146,6 +149,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
       badgeColor: o.style.badgeColor, badgeSide: o.style.badgeSide, badgeTimer: o.style.badgeTimer ? String(o.style.badgeTimer) : '',
       ...scopeFrom(o.productIds, (r.payload as { productTitles?: unknown }).productTitles, live),
       groupName: String((r.payload as { groupName?: unknown }).groupName ?? '').slice(0, 80),
+      layout: o.layout ?? '',
     };
   });
   const addons: AddonDraft[] = addonRows.map((r) => {
@@ -218,6 +222,7 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result | 
           discountCents: o.discountCents, productIds: o.productIds,
           productTitles: o.productIds.length ? d.products.map((p) => p.title) : [], provinces: o.provinces,
           groupName: String(d.groupName ?? '').trim().slice(0, 80),
+          ...(o.layout ? { layout: o.layout } : {}),
           // Aspecto de la tarjeta (animación, borde, colores, temporizador): sin esto se perdía al guardar.
           style: o.style,
         },
@@ -381,7 +386,7 @@ export default function Offers() {
       id: newId(), active: true, minQty: String(qty), title: '', subtitle: '', badge: '', image: '',
       priceMode: 'bundle', bundlePrice: '', percent: '10', amount: '', freeShipping: false, preselected: false,
       scope: base ? base.scope : 'some', products: base ? base.products : [], provMode: 'all', provCodes: [],
-      groupName: base?.groupName ?? '', tmpGroup: base ? base.tmpGroup : newId(),
+      groupName: base?.groupName ?? '', tmpGroup: base ? base.tmpGroup : newId(), layout: base?.layout ?? '',
       customColors: false, border: 'solid', borderColor: '#4f6b94', bg: '#ffffff', animation: 'none', animationSpeed: 'normal',
       badgeColor: '', badgeSide: 'right', badgeTimer: '',
     };
@@ -398,7 +403,7 @@ export default function Offers() {
     const d: OfferDraft = {
       id: newId(), active: true, minQty: '1', title: '', subtitle: '', badge: '', image: '',
       priceMode: 'none', bundlePrice: '', percent: '', amount: '', freeShipping: false, preselected: false,
-      scope: base?.scope ?? 'all', products: base?.products ?? [], groupName: base?.groupName ?? '', tmpGroup: base?.tmpGroup,
+      scope: base?.scope ?? 'all', products: base?.products ?? [], groupName: base?.groupName ?? '', tmpGroup: base?.tmpGroup, layout: base?.layout ?? '',
       provMode: 'all', provCodes: [],
       customColors: false, border: 'solid', borderColor: '#4f6b94', bg: '#ffffff', animation: 'none', animationSpeed: 'normal',
       badgeColor: '', badgeSide: 'right', badgeTimer: '',
@@ -504,14 +509,14 @@ export default function Offers() {
                         : 'Las tarjetas no salen en el formulario. El cliente elige la cantidad en tu página y se cobra con el precio de la oferta de esa cantidad.'} />
                     {card.showInForm && (
                       <Box paddingBlockStart="300">
-                        <Select label="Cómo se ven las tarjetas" value={card.layout ?? 'list'}
+                        <Select label="Cómo se ven las tarjetas (en general)" value={card.layout ?? 'list'}
                           options={[
                             { label: 'Una debajo de otra', value: 'list' },
                             { label: 'En fila: 1 · 2 · 3 lado a lado (más compacto)', value: 'row' },
                             { label: 'En fila con la foto del producto', value: 'photo' },
                           ]}
                           onChange={(v) => { setCard({ ...card, layout: v === 'row' || v === 'photo' ? v : 'list' }); setDirty(true); }}
-                          helpText="En fila, todas las ofertas van en una sola línea y el formulario queda más corto. Con foto, cada tarjeta lleva la foto del producto (una por unidad), la cantidad, el precio y cuánto ahorra." />
+                          helpText="En fila, todas las ofertas van en una sola línea y el formulario queda más corto. Con foto, cada tarjeta lleva la foto del producto (una por unidad), la cantidad, el precio y cuánto ahorra. Cada producto puede tener el suyo: elígelo en su grupo, abajo." />
                       </Box>
                     )}
                   </Box>
@@ -519,7 +524,17 @@ export default function Offers() {
                     <GroupBox key={g.key} title={groupTitle(g.items, 'Ofertas')} count={`${g.items.length} ${g.items.length === 1 ? 'oferta' : 'ofertas'}`}
                       name={g.items[0]!.groupName} onName={(v) => updOfferGroup(g.key, { groupName: v })}
                       scope={g.items[0]!} onScope={(p) => updOfferGroup(g.key, p)}
-                      onDelete={() => { setOffers((l) => l.filter((o) => groupKey(o) !== g.key)); setDirty(true); }}>
+                      onDelete={() => { setOffers((l) => l.filter((o) => groupKey(o) !== g.key)); setDirty(true); }}
+                      extra={card.showInForm ? (
+                        <Select label="Cómo se ven las tarjetas de este producto" value={g.items.find((o) => o.layout)?.layout ?? ''}
+                          options={[
+                            { label: `Como en «Estilo» (${LAYOUT_NAMES[card.layout ?? 'list']})`, value: '' },
+                            { label: LAYOUT_NAMES.list, value: 'list' },
+                            { label: LAYOUT_NAMES.row, value: 'row' },
+                            { label: LAYOUT_NAMES.photo, value: 'photo' },
+                          ]}
+                          onChange={(v) => updOfferGroup(g.key, { layout: v as OfferDraft['layout'] })} />
+                      ) : undefined}>
                   {!g.items.some((o) => o.minQty.trim() === '1') && (
                     <Item open={false} onToggle={() => editBaseOffer(g.key)} title="1 unidad"
                       subtitle="Sale sola con el precio normal · toca para editarla" badges={['Automática']}>
@@ -545,7 +560,7 @@ export default function Offers() {
                       </InlineStack>
                       <TextField label="Descripción" value={o.subtitle} autoComplete="off" placeholder="Ej. Ideal para regalar"
                         onChange={(v) => updOffer(o.id, { subtitle: v })} />
-                      {card.layout === 'photo' && (
+                      {(g.items.find((x) => x.layout)?.layout || card.layout) === 'photo' && (
                         <OfferPhoto label="Foto de esta tarjeta (diseño «En fila con foto»)" value={o.image}
                           images={[...new Set(o.products.flatMap((p) => p.images ?? []))]}
                           onChange={(u) => updOffer(o.id, { image: u })} />
@@ -797,9 +812,13 @@ function groupTitle(items: (ProductScopeDraft & GroupDraft)[], what: string): st
   return `${what} de ${first.products.map((p) => p.title).join(', ')}`;
 }
 
-function GroupBox({ title, count, name, onName, scope, onScope, onDelete, children }: {
+const LAYOUT_NAMES: Record<'list' | 'row' | 'photo', string> = {
+  list: 'Una debajo de otra', row: 'En fila: 1 · 2 · 3 lado a lado', photo: 'En fila con la foto del producto',
+};
+
+function GroupBox({ title, count, name, onName, scope, onScope, onDelete, extra, children }: {
   title: string; count: string; name: string; onName: (v: string) => void;
-  scope: ProductScopeDraft; onScope: (p: ProductScopeDraft) => void; onDelete: () => void; children: React.ReactNode;
+  scope: ProductScopeDraft; onScope: (p: ProductScopeDraft) => void; onDelete: () => void; extra?: React.ReactNode; children: React.ReactNode;
 }) {
   const [edit, setEdit] = useState(!scope.products.length && scope.scope === 'some');
   return (
@@ -822,6 +841,7 @@ function GroupBox({ title, count, name, onName, scope, onScope, onDelete, childr
           </BlockStack>
         </Box>
       )}
+      {extra && <Box paddingBlockEnd="300">{extra}</Box>}
       <BlockStack gap="200">{children}</BlockStack>
     </div>
   );

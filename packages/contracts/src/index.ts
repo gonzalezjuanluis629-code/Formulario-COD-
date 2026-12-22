@@ -629,6 +629,11 @@ export const OfferSchema = z.object({
   discountCents: z.number().int().min(0).default(0),
   /** Productos en los que vale (gid://shopify/Product/…). Vacío = todos. */
   productIds: z.array(z.string()).default([]),
+  /**
+   * Cómo se ven las tarjetas de ESTE producto (lo eligen las ofertas del producto).
+   * Sin valor = como en el diseño general (offerCard.layout).
+   */
+  layout: z.enum(['list', 'row', 'photo']).optional().catch(undefined),
   /** Esta tarjeta viene marcada al abrir el formulario. */
   preselected: z.boolean().default(false),
   /** Provincias donde sale esta oferta. */

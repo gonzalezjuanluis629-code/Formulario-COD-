@@ -169,6 +169,8 @@ function withStoreLook(fromPage: WidgetConfig['offers'], store: WidgetConfig['of
   // tienda editó (título, descripción, etiqueta, foto, colores) sale igual, pero
   // SIEMPRE al precio normal (lo que se cobra lo deciden la página y /quote).
   const one = fromPage.some((p) => p.minQty === 1) ? null : store.find((o) => o.minQty === 1);
+  // Cómo se ven las tarjetas de este producto (si sus ofertas lo eligieron).
+  const layout = store.find((o) => o.layout)?.layout;
   const base = one ? [{
     ...one, bundlePriceCents: null, discountBps: 0, discountCents: 0, freeShipping: false, preselected: false,
   }] : [];
@@ -182,6 +184,7 @@ function withStoreLook(fromPage: WidgetConfig['offers'], store: WidgetConfig['of
       title: p.title || s.title,
       subtitle: p.subtitle || s.subtitle,
       image: p.image || s.image,
+      ...(layout ? { layout } : {}),
     };
-  })];
+  })].map((o) => (layout && !o.layout ? { ...o, layout } : o));
 }

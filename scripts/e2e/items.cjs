@@ -84,7 +84,7 @@ async function seedScenario({ offers = [], addons = [] }) {
     const row = await prisma.offer.create({
       data: {
         shopId: SEED.shopId, name: o.title ?? `${o.minQty} unidades`, type: 'QUANTITY', priority: prio--,
-        payload: { minQty: o.minQty, bundlePriceCents: o.bundlePriceCents ?? null, preselected: !!o.preselected, provinces: o.provinces ?? ALL, title: o.title ?? '', badge: o.badge ?? '', subtitle: o.subtitle ?? '', ...(o.style ? { style: o.style } : {}), ...(o.productIds ? { productIds: o.productIds } : {}) },
+        payload: { minQty: o.minQty, bundlePriceCents: o.bundlePriceCents ?? null, preselected: !!o.preselected, provinces: o.provinces ?? ALL, title: o.title ?? '', badge: o.badge ?? '', subtitle: o.subtitle ?? '', ...(o.style ? { style: o.style } : {}), ...(o.productIds ? { productIds: o.productIds } : {}), ...(o.layout ? { layout: o.layout } : {}) },
       },
     });
     ids[o.key] = row.id;
@@ -480,11 +480,12 @@ async function main() {
     fs.writeFileSync(boxFile, JSON.stringify([{ qty: 1, cents: 189000 }, { qty: 2, cents: 260000 }, { qty: 3, cents: 370000 }]));
     await scenario(browser, 'S4f', 'caja de la página + tarjeta de 1 unidad editada', {
       seed: { offers: [
-        { key: 'o1', minQty: 1, subtitle: 'Para un cuarto', badge: '10 CEBOS', bundlePriceCents: 100 },
-        { key: 'o2', minQty: 2, subtitle: 'Casa completa', badge: '20 CEBOS' },
+        { key: 'o1', minQty: 1, subtitle: 'Para un cuarto', badge: '10 CEBOS', bundlePriceCents: 100, layout: 'photo' },
+        { key: 'o2', minQty: 2, subtitle: 'Casa completa', badge: '20 CEBOS', layout: 'photo' },
       ] },
       steps: async ({ page, rec, phone }) => {
         await openForm(page);
+        rec.notes.clase = await page.evaluate(() => document.querySelector('[data-cod-modal]')?.shadowRoot?.querySelector('.cod-offers')?.className ?? null);
         rec.notes.tarjetas = await page.evaluate(() => [...(document.querySelector('[data-cod-modal]')?.shadowRoot?.querySelectorAll('.cod-offer') ?? [])].map((b) => b.textContent.replace(/\s+/g, ' ').trim()));
         await fillContact(page, phone);
         await chooseProvince(page, SD);
@@ -494,6 +495,7 @@ async function main() {
         const t = rec.notes.tarjetas || [];
         check(t.length === 3 && /10 CEBOS/.test(t[0]) && /Para un cuarto/.test(t[0]), 'S4f: con caja en la página, la tarjeta de 1 unidad sale con su etiqueta y descripción', JSON.stringify(t));
         check(/2,600/.test(t[1] || '') && /20 CEBOS/.test(t[1] || '') && /3,700/.test(t[2] || ''), 'S4f: los precios de 2 y 3 son los de la página', JSON.stringify(t));
+        check(/cod-offers-photo/.test(rec.notes.clase || ''), 'S4f: con caja en la página, las tarjetas usan el diseño de este producto', String(rec.notes.clase));
       },
       expect: { [P]: 1 },
     });
@@ -609,6 +611,30 @@ async function main() {
     },
     expect: { [P]: 1 },
   });
+
+  // Diseño de las tarjetas POR PRODUCTO: el general es «una debajo de otra», pero las
+  // ofertas de este producto eligieron «con foto»: salen con foto; y el pedido igual.
+  await prisma.theme.updateMany({ where: { shopId: SEED.shopId }, data: { tokens: { submit: { priceDisplay: 'total' }, offerCard: { layout: 'list' } } } });
+  await scenario(browser, 'S4i', 'diseño de tarjetas por producto', {
+    seed: { offers: [
+      { key: 'o2', minQty: 2, bundlePriceCents: 260000, productIds: [FIX.PRODUCT_GID], layout: 'photo' },
+      { key: 'o3', minQty: 3, bundlePriceCents: 370000, productIds: [FIX.PRODUCT_GID], layout: 'photo' },
+    ] },
+    steps: async ({ page, rec, phone }) => {
+      await openForm(page);
+      rec.notes.clase = await page.evaluate(() => document.querySelector('[data-cod-modal]')?.shadowRoot?.querySelector('.cod-offers')?.className ?? null);
+      await cod(page, '.cod-offer[data-qty="2"]').click();
+      await sleep(300);
+      await fillContact(page, phone);
+      await chooseProvince(page, SD);
+      await fillAddressAndSubmit(page, rec);
+    },
+    ui: (rec) => {
+      check(/cod-offers-photo/.test(rec.notes.clase || ''), 'S4i: las tarjetas de este producto salen con su propio diseño («con foto»), no el general', String(rec.notes.clase));
+    },
+    expect: { [P]: 2 },
+  });
+  await prisma.theme.updateMany({ where: { shopId: SEED.shopId }, data: { tokens: { submit: { priceDisplay: 'total' } } } });
 
   // Teclado del celular abierto (la parte visible baja a la mitad): la ventana ocupa todo
   // lo visible (no se ve «doblada»), el campo que se llena se ve y se puede subir a ver lo de arriba.
