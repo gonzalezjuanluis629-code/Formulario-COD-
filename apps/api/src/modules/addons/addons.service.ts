@@ -43,7 +43,7 @@ export class AddonsService {
   async resolve(
     ctx: ShopContext,
     acceptedIds: string[],
-    opts: { province?: string | null; track?: boolean } = {},
+    opts: { province?: string | null; track?: boolean; productIds?: string[] } = {},
   ): Promise<{
     lineItems: { variantId: string; qty: number; priceCents: number }[];
     charges: { title: string; priceCents: number }[];
@@ -63,6 +63,8 @@ export class AddonsService {
 
     const addons = rows.map((r) => AddonSchema.parse({ id: r.id, ...(r.payload as object) }))
       .filter((a) => provinceAllows(a.provinces, opts.province ?? null))
+      // Extras de otro producto no entran (vacío = de todos los productos).
+      .filter((a) => !opts.productIds || !a.productIds.length || a.productIds.some((id) => opts.productIds!.includes(id)))
       // Días de la semana: el de la tienda (con 30 min de margen por si el cliente
       // abrió el formulario justo antes de medianoche).
       .filter((a) => dayAllowsNow(a.days, ctx.timezone));

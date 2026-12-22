@@ -98,6 +98,7 @@ async function seedScenario({ offers = [], addons = [] }) {
           minCartCents: a.minCartCents ?? 0, replacesId: a.replaces ? ids[a.replaces] : null, provinces: a.provinces ?? ALL,
           ...(a.days ? { days: a.days } : {}),
           ...(a.style ? { style: a.style } : {}),
+          ...(a.productIds ? { productIds: a.productIds } : {}),
         },
       },
     });
@@ -573,6 +574,38 @@ async function main() {
       check(!rec.notes.aviso, 'S4h: no sale error en el correo opcional mal escrito', rec.notes.aviso);
       check(rec.notes.correoPedido === null || rec.notes.correoPedido === undefined, 'S4h: el pedido sale sin ese correo (Shopify lo rechazaría)', String(rec.notes.correoPedido));
       check(rec.notes.anotado === true, 'S4h: lo que escribió como correo queda anotado en el pedido', String(rec.notes.anotado));
+    },
+    expect: { [P]: 1 },
+  });
+
+  // Extras por producto: el de ESTE producto sale; el de otro producto no sale y, aunque
+  // alguien lo mande a la fuerza, no se cobra ni entra al pedido.
+  await scenario(browser, 'S5c', 'extras por producto', {
+    seed: { addons: [
+      { key: 'A', kind: 'ORDER_BUMP', variantId: BUMP_VARIANT, title: 'Garantía de este producto', priceCents: 30000, productIds: [FIX.PRODUCT_GID] },
+      { key: 'X', kind: 'ORDER_BUMP', variantId: UP_VARIANT, title: 'Extra de otro producto', priceCents: 90000, productIds: ['gid://shopify/Product/424242'] },
+    ] },
+    steps: async ({ page, rec, phone, ids }) => {
+      await openForm(page);
+      await sleep(800);
+      rec.notes.vistos = await page.evaluate(() => [...(document.querySelector('[data-cod-modal]')?.shadowRoot?.querySelectorAll('[data-addon-id]') ?? [])].map((a) => a.textContent.replace(/\s+/g, ' ').trim().slice(0, 40)));
+      // Alguien manda a la fuerza el extra del otro producto.
+      const otro = (await prisma.offer.findFirst({ where: { shopId: SEED.shopId, name: 'Extra de otro producto' } }))?.id;
+      await page.route(/\/submit(\?|$)/, async (route) => {
+        try {
+          const b = JSON.parse(route.request().postData() || '{}');
+          b.acceptedAddons = [...(b.acceptedAddons || []), { id: otro, variantId: UP_VARIANT, qty: 1 }];
+          return route.fallback({ postData: JSON.stringify(b) });
+        } catch { return route.fallback(); }
+      });
+      await fillContact(page, phone);
+      await chooseProvince(page, SD);
+      await fillAddressAndSubmit(page, rec);
+      await page.unroute(/\/submit(\?|$)/);
+    },
+    ui: (rec) => {
+      const v = rec.notes.vistos || [];
+      check(v.length === 1 && /este producto/.test(v[0]), 'S5c: solo sale el extra de este producto', JSON.stringify(v));
     },
     expect: { [P]: 1 },
   });

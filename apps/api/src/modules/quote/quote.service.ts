@@ -34,7 +34,7 @@ export class QuoteService {
    * DEL CARRITO de la tienda (con sus descuentos y combos), leído por el
    * servidor con el token del carrito; el formulario no aplica ofertas propias.
    */
-  async computeDetailed(ctx: ShopContext, dto: QuoteRequest): Promise<{ quote: QuoteResponse; lines: CartLine[]; cartVerified: boolean }> {
+  async computeDetailed(ctx: ShopContext, dto: QuoteRequest): Promise<{ quote: QuoteResponse; lines: CartLine[]; cartVerified: boolean; productIds: string[] }> {
     let cartVerified = true;
     const settings = { ...ShopSettingsSchema.parse(ctx.settings ?? {}), ...(ctx.currency ? { currency: ctx.currency } : {}) };
     const lines = orderLines(dto);
@@ -109,7 +109,7 @@ export class QuoteService {
     // Total de los addons aceptados, con precio verificado en Shopify.
     // Tarifa de la provincia declarada. Si no hay una configurada, cae a la default.
     const province = dto.province ?? null;
-    const { totalCents: addonsCents, accepted: acceptedAddons } = await this.addons.resolve(ctx, dto.addonIds ?? [], { province, track: false });
+    const { totalCents: addonsCents, accepted: acceptedAddons } = await this.addons.resolve(ctx, dto.addonIds ?? [], { province, track: false, productIds: byProduct.map((l) => l.productId) });
     const provinceShippingCents =
       province && settings.shippingByProvince[province] != null
         ? settings.shippingByProvince[province]
@@ -132,7 +132,7 @@ export class QuoteService {
     if (gift) quote.exitGift = { id: gift.id, name: gift.name, type: gift.type, ...(gift.tag ? { tag: gift.tag } : {}) };
     // Los extras que sí se cobran: el formulario quita los que ya no se ofrecen.
     quote.addonIds = acceptedAddons.map((a) => a.id);
-    return { quote, lines, cartVerified };
+    return { quote, lines, cartVerified, productIds: [...new Set(byProduct.map((l) => l.productId))] };
   }
 
   /**

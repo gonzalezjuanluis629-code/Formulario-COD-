@@ -33,7 +33,14 @@ type OfferDraft = {
   customColors: boolean; border: 'solid' | 'dashed' | 'none'; borderColor: string; bg: string;
   animation: CardAnimation; animationSpeed: 'slow' | 'normal' | 'fast';
   badgeColor: string; badgeSide: 'left' | 'right'; badgeTimer: string;
-} & ProductScopeDraft & ProvinceDraft;
+} & ProductScopeDraft & ProvinceDraft & GroupDraft;
+
+/**
+ * Grupo «por producto» en la pantalla: las ofertas (o extras) que valen para los
+ * MISMOS productos van juntas, con un nombre opcional. tmpGroup: grupo nuevo que
+ * todavía no tiene producto elegido (solo en la pantalla).
+ */
+type GroupDraft = { groupName: string; tmpGroup?: string };
 
 /** En qué provincias sale una oferta o un extra. */
 type ProvinceDraft = { provMode: 'all' | 'only' | 'except'; provCodes: string[] };
@@ -50,7 +57,7 @@ type AddonDraft = {
   border: 'dashed' | 'solid' | 'none'; borderColor: string; bg: string;
   animation: CardAnimation; animationSpeed: 'slow' | 'normal' | 'fast';
   badgeText: string; badgeColor: string; badgeSide: 'left' | 'right'; badgeTimer: string;
-} & ProvinceDraft & DayDraft;
+} & ProvinceDraft & DayDraft & ProductScopeDraft & GroupDraft;
 
 /** Días de la semana en que sale un extra (0 = domingo … 6 = sábado). */
 type DayDraft = { dayMode: 'all' | 'only' | 'except'; days: number[] };
@@ -70,7 +77,7 @@ function toOffer(d: OfferDraft): Offer {
     discountBps: d.priceMode === 'percent' ? Math.round((Number(d.percent) || 0) * 100) : 0,
     bundlePriceCents: d.priceMode === 'bundle' && d.bundlePrice ? cents(d.bundlePrice) : null,
     discountCents: d.priceMode === 'amount' ? cents(d.amount) : 0,
-    productIds: d.products.map((p) => p.id),
+    productIds: d.scope === 'all' ? [] : d.products.map((p) => p.id),
     freeShipping: d.freeShipping, label: d.title || `${qty} unidades`,
     title: d.title, subtitle: d.subtitle, badge: d.badge, preselected: d.preselected,
     image: /^https:\/\/\S+$/i.test(d.image.trim()) ? d.image.trim().slice(0, 1000) : '',
@@ -98,6 +105,7 @@ function toAddon(d: AddonDraft): Addon {
       badgeTimer: Math.min(1440, Math.max(0, parseInt(d.badgeTimer, 10) || 0)) },
     provinces: provincesOf(d),
     days: daysOf(d),
+    productIds: d.scope === 'all' ? [] : d.products.map((p) => p.id),
   };
 }
 
@@ -118,7 +126,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const version = form?.currentVersionId ? await db.formVersion.findUnique({ where: { id: form.currentVersionId } }) : null;
 
   // Precio REAL (y nombre actual) de los productos de las ofertas, leído de Shopify.
-  const ids = [...new Set(offerRows.flatMap((r) => {
+  const ids = [...new Set([...offerRows, ...addonRows].flatMap((r) => {
     const p = (r.payload as { productIds?: unknown }).productIds;
     return Array.isArray(p) ? p.filter((x): x is string => typeof x === 'string') : [];
   }))];
@@ -137,6 +145,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
       animation: o.style.animation, animationSpeed: o.style.animationSpeed,
       badgeColor: o.style.badgeColor, badgeSide: o.style.badgeSide, badgeTimer: o.style.badgeTimer ? String(o.style.badgeTimer) : '',
       ...scopeFrom(o.productIds, (r.payload as { productTitles?: unknown }).productTitles, live),
+      groupName: String((r.payload as { groupName?: unknown }).groupName ?? '').slice(0, 80),
     };
   });
   const addons: AddonDraft[] = addonRows.map((r) => {
@@ -152,6 +161,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
       badgeText: a.style.badgeText, badgeColor: a.style.badgeColor, badgeSide: a.style.badgeSide, badgeTimer: a.style.badgeTimer ? String(a.style.badgeTimer) : '',
       ...provinceDraft(a.provinces),
       dayMode: a.days.mode, days: a.days.days,
+      ...scopeFrom(a.productIds, p.productTitles, live),
+      groupName: String(p.groupName ?? '').slice(0, 80),
     };
   });
 
@@ -205,7 +216,8 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result | 
           minQty: o.minQty, discountBps: o.discountBps, freeShipping: o.freeShipping, title: o.title,
           subtitle: o.subtitle, badge: o.badge, image: o.image, bundlePriceCents: o.bundlePriceCents, preselected: o.preselected,
           discountCents: o.discountCents, productIds: o.productIds,
-          productTitles: d.products.map((p) => p.title), provinces: o.provinces,
+          productTitles: o.productIds.length ? d.products.map((p) => p.title) : [], provinces: o.provinces,
+          groupName: String(d.groupName ?? '').trim().slice(0, 80),
           // Aspecto de la tarjeta (animación, borde, colores, temporizador): sin esto se perdía al guardar.
           style: o.style,
         },
@@ -223,6 +235,7 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result | 
     const ordered = [...body.addons].sort((a, b) => (a.kind === 'DOWNSELL' ? 1 : 0) - (b.kind === 'DOWNSELL' ? 1 : 0));
     for (const d of ordered) {
       if (d.chargeType === 'product' && !d.variantId) return { ok: false, message: `Elige el producto del extra «${d.title || 'sin título'}».` };
+      if (d.scope !== 'all' && !d.products?.length) return { ok: false, message: `Elige para qué producto es el extra «${d.title.replace(/\*\*/g, '') || 'sin título'}» (o déjalo en «Todos los productos»).` };
       if (d.chargeType === 'charge' && !(cents(d.price) > 0)) return { ok: false, message: `Pon el precio del cargo «${d.title || 'sin título'}».` };
       if (d.provMode !== 'all' && !d.provCodes.length) return { ok: false, message: `Elige al menos una provincia en el extra «${d.title.replace(/\*\*/g, '') || 'sin título'}» (o déjalo en «Todas»).` };
       if (d.dayMode !== 'all' && !d.days.length) return { ok: false, message: `Elige al menos un día en el extra «${d.title.replace(/\*\*/g, '') || 'sin título'}» (o déjalo en «Todos los días»).` };
@@ -231,7 +244,9 @@ export async function action({ request }: ActionFunctionArgs): Promise<Result | 
       const data = {
         name: a.title.replace(/\*\*/g, '').slice(0, 120), type: a.kind, active: d.active,
         priority: rankOf.get(d.id) ?? 0,
-        payload: { ...a, id: undefined, productTitle: d.productTitle } as object,
+        payload: { ...a, id: undefined, productTitle: d.productTitle,
+          productTitles: a.productIds.length ? (d.products ?? []).map((p) => p.title) : [],
+          groupName: String(d.groupName ?? '').trim().slice(0, 80) } as object,
       };
       if (d.id.startsWith('new-')) {
         const row = await db.offer.create({ data: { shopId: shop.id, ...data } });
@@ -319,30 +334,54 @@ export default function Offers() {
   }, [fetcher.state, fetcher.data]);
 
   const updOffer = (id: string, p: Partial<OfferDraft>) => {
-    setOffers((l) => l.map((o) => {
-      if (o.id === id) return { ...o, ...p };
-      // Solo una tarjeta puede venir marcada por defecto.
-      return p.preselected ? { ...o, preselected: false } : o;
-    }));
+    setOffers((l) => {
+      const key = groupKey(l.find((o) => o.id === id) ?? { id, scope: 'all', products: [] });
+      return l.map((o) => {
+        if (o.id === id) return { ...o, ...p };
+        // Solo una tarjeta por producto puede venir marcada por defecto.
+        return p.preselected && groupKey(o) === key ? { ...o, preselected: false } : o;
+      });
+    });
     setDirty(true);
   };
-  const moveAddon = (i: number, dir: -1 | 1) => {
+  /** Cambia algo de TODO un grupo (sus productos o su nombre). */
+  const updOfferGroup = (key: string, p: Partial<OfferDraft>) => {
+    setOffers((l) => l.map((o) => (groupKey(o) === key ? { ...o, ...p } : o)));
+    setDirty(true);
+  };
+  const updAddonGroup = (key: string, p: Partial<AddonDraft>) => {
+    setAddons((l) => l.map((a) => (groupKey(a) === key ? { ...a, ...p } : a)));
+    setDirty(true);
+  };
+  /** Sube o baja un extra dentro de su grupo (el orden es el de la tienda). */
+  const moveAddon = (id: string, dir: -1 | 1) => {
     setAddons((l) => {
-      const j = i + dir;
+      const i = l.findIndex((a) => a.id === id);
+      if (i < 0) return l;
+      const key = groupKey(l[i]!);
+      let j = i + dir;
+      while (j >= 0 && j < l.length && groupKey(l[j]!) !== key) j += dir;
       if (j < 0 || j >= l.length) return l;
-      const n = [...l]; [n[i], n[j]] = [n[j], n[i]]; return n;
+      const n = [...l]; [n[i], n[j]] = [n[j]!, n[i]!]; return n;
     });
     setDirty(true);
   };
   const updAddon = (id: string, p: Partial<AddonDraft>) => { setAddons((l) => l.map((a) => (a.id === id ? { ...a, ...p } : a))); setDirty(true); };
 
-  const addOffer = () => {
-    const used = offers.map((o) => parseInt(o.minQty, 10) || 1);
-    const qty = Math.max(1, ...used) + (offers.length ? 1 : 1);
+  /**
+   * Nueva oferta por cantidad. Con grupo: para los mismos productos (la cantidad
+   * que sigue). Sin grupo: un grupo nuevo, para elegir su producto.
+   */
+  const addOffer = (key?: string) => {
+    const mates = key ? offers.filter((o) => groupKey(o) === key) : [];
+    const base = mates[0];
+    const used = mates.map((o) => parseInt(o.minQty, 10) || 1);
+    const qty = used.length ? Math.max(1, ...used) + 1 : 2;
     const d: OfferDraft = {
-      id: newId(), active: true, minQty: String(offers.length ? qty : 2), title: '', subtitle: '', badge: '', image: '',
+      id: newId(), active: true, minQty: String(qty), title: '', subtitle: '', badge: '', image: '',
       priceMode: 'bundle', bundlePrice: '', percent: '10', amount: '', freeShipping: false, preselected: false,
-      scope: 'some', products: [], provMode: 'all', provCodes: [],
+      scope: base ? base.scope : 'some', products: base ? base.products : [], provMode: 'all', provCodes: [],
+      groupName: base?.groupName ?? '', tmpGroup: base ? base.tmpGroup : newId(),
       customColors: false, border: 'solid', borderColor: '#4f6b94', bg: '#ffffff', animation: 'none', animationSpeed: 'normal',
       badgeColor: '', badgeSide: 'right', badgeTimer: '',
     };
@@ -353,22 +392,28 @@ export default function Offers() {
    * descripción, cinta, foto, colores, «marcada de inicio»…) se convierte en una
    * oferta de 1 unidad de los mismos productos que las demás ofertas.
    */
-  const editBaseOffer = () => {
-    const seen = new Set<string>();
-    const products = offers.flatMap((o) => o.products).filter((p) => (seen.has(p.id) ? false : (seen.add(p.id), true)));
+  const editBaseOffer = (key: string) => {
+    // La de 1 unidad de ESTE producto (antes se ligaba a los productos de todas las ofertas).
+    const base = offers.find((o) => groupKey(o) === key);
     const d: OfferDraft = {
       id: newId(), active: true, minQty: '1', title: '', subtitle: '', badge: '', image: '',
       priceMode: 'none', bundlePrice: '', percent: '', amount: '', freeShipping: false, preselected: false,
-      // Las demás ofertas valen para todos los productos: esta también.
-      scope: products.length && offers.every((o) => o.scope !== 'all') ? 'some' : 'all', products: offers.some((o) => o.scope === 'all') ? [] : products,
+      scope: base?.scope ?? 'all', products: base?.products ?? [], groupName: base?.groupName ?? '', tmpGroup: base?.tmpGroup,
       provMode: 'all', provCodes: [],
       customColors: false, border: 'solid', borderColor: '#4f6b94', bg: '#ffffff', animation: 'none', animationSpeed: 'normal',
       badgeColor: '', badgeSide: 'right', badgeTimer: '',
     };
     setOffers((l) => [d, ...l]); setOpen(d.id); setDirty(true);
   };
-  const addAddon = (chargeType: AddonDraft['chargeType']) => {
+  /** Nuevo extra. Con grupo: para los mismos productos. Con «nuevo»: un grupo nuevo para elegir su producto. */
+  const addAddon = (chargeType: AddonDraft['chargeType'], key?: string | 'new') => {
+    const base = key && key !== 'new' ? addons.find((a) => groupKey(a) === key) : undefined;
+    const scope: Pick<AddonDraft, 'scope' | 'products' | 'groupName' | 'tmpGroup'> = base
+      ? { scope: base.scope, products: base.products, groupName: base.groupName, tmpGroup: base.tmpGroup }
+      : key === 'new' ? { scope: 'some', products: [], groupName: '', tmpGroup: newId() }
+        : { scope: 'all', products: [], groupName: '' };
     const d: AddonDraft = {
+      ...scope,
       id: newId(), active: true, kind: 'ORDER_BUMP', chargeType, variantId: '', productTitle: '',
       title: chargeType === 'charge' ? 'Envío Plus Express {precio}' : 'Agrega **un producto extra** por solo {precio}',
       description: chargeType === 'charge' ? 'Recíbelo en menos de 24 horas' : '', image: '',
@@ -404,14 +449,19 @@ export default function Offers() {
   // La vista previa usa el producto (y su precio real) de la oferta abierta,
   // o el de la primera oferta con producto. Solo muestra las ofertas de ese producto.
   const pvProduct = useMemo(() => {
-    const opened = offers.find((o) => o.id === open && o.products.length);
-    return (opened ?? offers.find((o) => o.products.length))?.products[0] ?? null;
-  }, [offers, open]);
+    const opened = offers.find((o) => o.id === open && o.products.length) ?? addons.find((a) => a.id === open && a.products.length);
+    return (opened ?? offers.find((o) => o.products.length) ?? addons.find((a) => a.products.length))?.products[0] ?? null;
+  }, [offers, addons, open]);
+  // Lo de ese producto y lo de «todos los productos» (como en la tienda).
+  const forPv = (d: ProductScopeDraft) => d.scope === 'all' || (!!pvProduct && d.products.some((p) => p.id === pvProduct.id));
   const pvOffers = useMemo(() => offers
-    .filter((o) => o.active && pvProduct && o.products.some((p) => p.id === pvProduct.id))
+    .filter((o) => o.active && pvProduct && forPv(o))
     // La vista previa enseña todo; las provincias se aplican en la tienda.
     .map((o) => ({ ...toOffer(o), provinces: ALL_PROVINCES })), [offers, pvProduct]);
-  const pvAddons = useMemo(() => addons.filter((a) => a.active).map((a) => ({ ...toAddon(a), provinces: ALL_PROVINCES })), [addons]);
+  const pvAddons = useMemo(() => addons.filter((a) => a.active && (!pvProduct || forPv(a)))
+    .map((a) => ({ ...toAddon(a), provinces: ALL_PROVINCES })), [addons, pvProduct]);
+  const offerGroups = useMemo(() => groupsOf(offers), [offers]);
+  const addonGroups = useMemo(() => groupsOf(addons), [addons]);
   const pvTokens = useMemo(() => ({ ...data.tokens, offerCard: card }), [data.tokens, card]);
 
   const busy = fetcher.state !== 'idle';
@@ -465,18 +515,23 @@ export default function Offers() {
                       </Box>
                     )}
                   </Box>
-                  {offers.length > 0 && !offers.some((o) => o.minQty.trim() === '1') && (
-                    <Item open={false} onToggle={editBaseOffer} title="1 unidad"
+                  {offerGroups.map((g) => (
+                    <GroupBox key={g.key} title={groupTitle(g.items, 'Ofertas')} count={`${g.items.length} ${g.items.length === 1 ? 'oferta' : 'ofertas'}`}
+                      name={g.items[0]!.groupName} onName={(v) => updOfferGroup(g.key, { groupName: v })}
+                      scope={g.items[0]!} onScope={(p) => updOfferGroup(g.key, p)}
+                      onDelete={() => { setOffers((l) => l.filter((o) => groupKey(o) !== g.key)); setDirty(true); }}>
+                  {!g.items.some((o) => o.minQty.trim() === '1') && (
+                    <Item open={false} onToggle={() => editBaseOffer(g.key)} title="1 unidad"
                       subtitle="Sale sola con el precio normal · toca para editarla" badges={['Automática']}>
                       {null}
                     </Item>
                   )}
-                  {[...offers].sort((a, b) => (parseInt(a.minQty, 10) || 0) - (parseInt(b.minQty, 10) || 0)).map((o) => (
+                  {[...g.items].sort((a, b) => (parseInt(a.minQty, 10) || 0) - (parseInt(b.minQty, 10) || 0)).map((o) => (
                     <Item key={o.id} open={open === o.id} onToggle={() => setOpen(open === o.id ? null : o.id)}
                       title={o.title || (o.minQty.trim() === '1' ? '1 unidad' : `${o.minQty || '?'} unidades`)}
-                      subtitle={`${o.priceMode === 'bundle' && o.bundlePrice ? `Paquete por RD$ ${o.bundlePrice}`
+                      subtitle={o.priceMode === 'bundle' && o.bundlePrice ? `Paquete por RD$ ${o.bundlePrice}`
                         : o.priceMode === 'percent' && o.percent ? `${o.percent} % de descuento`
-                        : o.priceMode === 'amount' && o.amount ? `RD$ ${o.amount} de descuento` : o.minQty.trim() === '1' ? 'Precio normal' : 'Sin descuento'}${scopeLabel(o)}`}
+                        : o.priceMode === 'amount' && o.amount ? `RD$ ${o.amount} de descuento` : o.minQty.trim() === '1' ? 'Precio normal' : 'Sin descuento'}
                       badges={[!o.active && 'Pausada', o.badge, o.preselected && 'Marcada', provinceBadge(o)].filter(Boolean) as string[]}>
                       <InlineStack gap="200" wrap={false}>
                         <div style={{ width: 110 }}>
@@ -512,7 +567,6 @@ export default function Offers() {
                           autoComplete="off" onChange={(v) => updOffer(o.id, { amount: v })}
                           helpText={priceHint(o, 'amount')} />
                       )}
-                      <ProductScope required value={o} onChange={(p) => updOffer(o.id, p)} />
                       <TextField label="Cinta destacada" value={o.badge} autoComplete="off" placeholder="Ej. MÁS VENDIDO (vacío = sin cinta)"
                         onChange={(v) => updOffer(o.id, { badge: v })} />
                       <Checkbox label="Envío gratis con esta oferta" checked={o.freeShipping} onChange={(v) => updOffer(o.id, { freeShipping: v })} />
@@ -546,7 +600,10 @@ export default function Offers() {
                         onDelete={() => { setOffers((l) => l.filter((x) => x.id !== o.id)); setDirty(true); }} />
                     </Item>
                   ))}
-                  <Button icon={PlusIcon} onClick={addOffer}>Añadir oferta por cantidad</Button>
+                  <div><Button icon={PlusIcon} onClick={() => addOffer(g.key)}>Añadir otra cantidad a este producto</Button></div>
+                    </GroupBox>
+                  ))}
+                  <Button icon={PlusIcon} onClick={() => addOffer()}>{offers.length ? 'Ofertas por cantidad para otro producto' : 'Crear ofertas por cantidad para un producto'}</Button>
                 </BlockStack>
               )}
 
@@ -559,11 +616,16 @@ export default function Offers() {
                   {addons.length > 1 && (
                     <Text as="p" variant="bodySm" tone="subdued">Usa las flechas para elegir cuál sale primero.</Text>
                   )}
-                  {addons.map((a, i) => (
+                  {addonGroups.map((g) => (
+                    <GroupBox key={g.key} title={groupTitle(g.items, 'Extras')} count={`${g.items.length} ${g.items.length === 1 ? 'extra' : 'extras'}`}
+                      name={g.items[0]!.groupName} onName={(v) => updAddonGroup(g.key, { groupName: v })}
+                      scope={g.items[0]!} onScope={(p) => updAddonGroup(g.key, p)}
+                      onDelete={() => { setAddons((l) => l.filter((a) => groupKey(a) !== g.key)); setDirty(true); }}>
+                  {g.items.map((a, i) => (
                     <Item key={a.id} open={open === a.id} onToggle={() => setOpen(open === a.id ? null : a.id)}
-                      onUp={i > 0 ? () => moveAddon(i, -1) : undefined}
-                      onDown={i < addons.length - 1 ? () => moveAddon(i, 1) : undefined}
-                      showMove={addons.length > 1}
+                      onUp={i > 0 ? () => moveAddon(a.id, -1) : undefined}
+                      onDown={i < g.items.length - 1 ? () => moveAddon(a.id, 1) : undefined}
+                      showMove={g.items.length > 1}
                       title={a.title.replace(/\*\*/g, '').replace(/\{precio\}/gi, a.price ? `RD$ ${a.price}` : '') || 'Extra'}
                       subtitle={a.chargeType === 'charge' ? 'Cargo extra' : a.productTitle || 'Producto sin elegir'}
                       badges={[!a.active && 'Pausado', a.kind === 'UPSELL' ? 'Upsell' : a.kind === 'DOWNSELL' ? 'Downsell' : '', provinceBadge(a), dayBadge(a)].filter(Boolean) as string[]}>
@@ -625,8 +687,15 @@ export default function Offers() {
                     </Item>
                   ))}
                   <InlineStack gap="200">
-                    <Button icon={PlusIcon} onClick={() => addAddon('product')}>Producto extra</Button>
-                    <Button icon={PlusIcon} onClick={() => addAddon('charge')}>Cargo extra</Button>
+                    <Button icon={PlusIcon} onClick={() => addAddon('product', g.key)}>Producto extra</Button>
+                    <Button icon={PlusIcon} onClick={() => addAddon('charge', g.key)}>Cargo extra</Button>
+                  </InlineStack>
+                    </GroupBox>
+                  ))}
+                  <InlineStack gap="200">
+                    {addons.length === 0 && <Button icon={PlusIcon} onClick={() => addAddon('product')}>Producto extra (todos los productos)</Button>}
+                    {addons.length === 0 && <Button icon={PlusIcon} onClick={() => addAddon('charge')}>Cargo extra (todos los productos)</Button>}
+                    <Button icon={PlusIcon} onClick={() => addAddon('product', 'new')}>Extras para un producto</Button>
                   </InlineStack>
                 </BlockStack>
               )}
@@ -706,6 +775,57 @@ export default function Offers() {
 }
 
 /* ─────────────── Piezas ─────────────── */
+
+/** Clave del grupo: mismos productos = mismo grupo. */
+function groupKey(d: { id: string; scope: 'all' | 'some'; products: ScopeProduct[]; tmpGroup?: string }): string {
+  if (d.scope === 'all') return 'all';
+  if (d.products.length) return d.products.map((p) => p.id).sort().join('|');
+  return `tmp:${d.tmpGroup ?? d.id}`;
+}
+/** Grupos en el orden en que aparecen; «Todos los productos» al final. */
+function groupsOf<T extends { id: string; scope: 'all' | 'some'; products: ScopeProduct[]; tmpGroup?: string }>(list: T[]): { key: string; items: T[] }[] {
+  const m = new Map<string, T[]>();
+  for (const d of list) { const k = groupKey(d); m.set(k, [...(m.get(k) ?? []), d]); }
+  return [...m].map(([key, items]) => ({ key, items })).sort((a, b) => (a.key === 'all' ? 1 : 0) - (b.key === 'all' ? 1 : 0));
+}
+function groupTitle(items: (ProductScopeDraft & GroupDraft)[], what: string): string {
+  const first = items[0];
+  if (!first) return what;
+  if (first.groupName.trim()) return first.groupName.trim();
+  if (first.scope === 'all') return `${what} para todos los productos`;
+  if (!first.products.length) return `${what} · elige el producto`;
+  return `${what} de ${first.products.map((p) => p.title).join(', ')}`;
+}
+
+function GroupBox({ title, count, name, onName, scope, onScope, onDelete, children }: {
+  title: string; count: string; name: string; onName: (v: string) => void;
+  scope: ProductScopeDraft; onScope: (p: ProductScopeDraft) => void; onDelete: () => void; children: React.ReactNode;
+}) {
+  const [edit, setEdit] = useState(!scope.products.length && scope.scope === 'some');
+  return (
+    <div className="cod-group">
+      <div className="cod-group-head">
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <Text as="h3" variant="headingSm" truncate>{title}</Text>
+          <Text as="span" variant="bodySm" tone="subdued">{count} · {scope.scope === 'all' ? 'todos los productos' : scope.products.length ? scope.products.map((p) => p.title).join(', ') : 'sin producto'}</Text>
+        </div>
+        <Button variant="tertiary" onClick={() => setEdit((v) => !v)}>{edit ? 'Listo' : 'Producto y nombre'}</Button>
+      </div>
+      {edit && (
+        <Box paddingBlockEnd="300">
+          <BlockStack gap="300">
+            <TextField label="Nombre (opcional)" value={name} autoComplete="off" maxLength={80}
+              placeholder={scope.products[0] ? `Ofertas de ${scope.products[0].title}` : 'Ej. Ofertas del control para ratones'}
+              helpText="Solo para ti, para encontrarlo rápido. El cliente no lo ve." onChange={onName} />
+            <ProductScope value={scope} onChange={onScope} />
+            <InlineStack align="end"><Button tone="critical" variant="plain" onClick={onDelete}>Borrar todo este grupo</Button></InlineStack>
+          </BlockStack>
+        </Box>
+      )}
+      <BlockStack gap="200">{children}</BlockStack>
+    </div>
+  );
+}
 
 function Item({ open, onToggle, title, subtitle, badges, children, onUp, onDown, showMove }: {
   open: boolean; onToggle: () => void; title: string; subtitle: string; badges: string[]; children: React.ReactNode;
@@ -1014,6 +1134,8 @@ const CSS = `
 .cod-prov[aria-pressed=true]{background:#1f6feb;color:#fff;border-color:transparent}
 .cod-prov:focus-visible{outline:2px solid var(--p-color-border-focus);outline-offset:1px}
 .cod-editor-tabs{border-bottom:1px solid var(--p-color-border-secondary);flex-shrink:0}
+.cod-group{border:1px solid var(--p-color-border);border-radius:12px;padding:12px;background:var(--p-color-bg-surface-secondary)}
+.cod-group-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .cod-editor-body{padding:14px;overflow:auto;flex:1}
 .cod-editor-preview{position:sticky;top:var(--cod-sticky-top,12px);height:calc(100vh - 130px);min-height:520px;border-radius:12px;overflow:hidden;
   box-shadow:0 1px 0 rgba(0,0,0,.07),0 0 0 1px rgba(0,0,0,.06);background:var(--p-color-bg)}

@@ -129,14 +129,7 @@ export class SubmitService {
       declaredProvince: this.declaredProvince(dto),
     });
 
-    /* 6 ─ Addons aceptados: se validan contra Shopify (precio real). */
-    const resolvedAddons = await this.addons.resolve(
-      ctx,
-      dto.acceptedAddons.map((a: { id: string }) => a.id),
-      { province: this.declaredProvince(dto) }, // los extras de otras provincias no entran
-    );
-
-    /* 6b ─ RECÁLCULO. Lo que el cliente diga que cuesta nos da igual. */
+    /* 6 ─ RECÁLCULO. Lo que el cliente diga que cuesta nos da igual. */
     const detailed = await this.quote.computeDetailed(ctx, {
       formId: dto.formId,
       variantId: dto.variantId,
@@ -150,6 +143,14 @@ export class SubmitService {
       cartTotalCents: dto.cartTotalCents,
     });
     const totals = detailed.quote;
+
+    /* 6b ─ Addons aceptados: se validan contra Shopify (precio real). Los de otras
+       provincias o de otros productos no entran (igual que en la cotización). */
+    const resolvedAddons = await this.addons.resolve(
+      ctx,
+      dto.acceptedAddons.map((a: { id: string }) => a.id),
+      { province: this.declaredProvince(dto), productIds: detailed.productIds },
+    );
     // Desde el carrito, las líneas son las del carrito real de la tienda.
     if (dto.cart?.length) lines.splice(0, lines.length, ...detailed.lines);
     if (!detailed.cartVerified) {

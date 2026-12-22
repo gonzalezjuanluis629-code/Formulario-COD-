@@ -679,6 +679,8 @@ export const AddonSchema = z.object({
   provinces: ProvinceRuleSchema,
   /** Días de la semana en que sale este extra (día de la tienda). */
   days: WeekdayRuleSchema,
+  /** Productos en los que sale este extra (gid://shopify/Product/…). Vacío = todos. */
+  productIds: z.array(z.string()).default([]),
   /** Aspecto de la tarjeta. El título admite **negritas** y {precio}. */
   style: z.object({
     border: z.enum(['dashed', 'solid', 'none']).default('dashed'),

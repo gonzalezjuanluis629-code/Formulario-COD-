@@ -105,7 +105,9 @@ export class FormsService {
       offers: fromPage.length ? withStoreLook(fromPage, storeOffers) : storeOffers,
       // Solo los extras de HOY (día de la tienda, no del celular del cliente).
       addons: addonRows.map((o) => AddonSchema.parse({ id: o.id, ...(o.payload as object) }))
-        .filter((a) => dayAllows(a.days, weekdayIn(ctx.timezone))),
+        .filter((a) => dayAllows(a.days, weekdayIn(ctx.timezone)))
+        // Solo los extras de este producto (o de todos).
+        .filter((a) => !a.productIds.length || a.productIds.includes(productGid)),
       product: {
         variantId: variantGid,
         title: v.product.title,
