@@ -97,7 +97,7 @@ export class FormsService {
       formVersionId: version.id,
       displayMode: form.displayMode === 'POPUP' ? 'POPUP' : 'EMBEDDED',
       fields: version.schema as WidgetConfig['fields'],
-      tokens: ThemeTokensSchema.parse(themeTokens ?? {}),
+      tokens: withProductButton(ThemeTokensSchema.parse(themeTokens ?? {}), productGid),
       location: LocationConfigSchema.parse(
         (ctx.settings as Record<string, unknown>).location ?? {},
       ),
@@ -157,6 +157,18 @@ const VARIANT_QUERY = /* GraphQL */ `
     }
   }
 `;
+
+/** Color propio del botón «Comprar ahora» (y si se pidió, «Finalizar pedido») para este producto. */
+function withProductButton(tokens: WidgetConfig['tokens'], productGid: string): WidgetConfig['tokens'] {
+  const pb = tokens.triggerByProduct?.find((p) => p.productId === productGid);
+  if (!pb || !/^#[0-9a-f]{3,8}$/i.test(pb.bg)) return tokens;
+  const color = /^#[0-9a-f]{3,8}$/i.test(pb.color) ? pb.color : tokens.trigger.color;
+  return {
+    ...tokens,
+    trigger: { ...tokens.trigger, bg: pb.bg, bgType: 'solid', color },
+    ...(pb.alsoSubmit ? { submit: { ...tokens.submit, bg: pb.bg, bgType: 'solid', color } } : {}),
+  };
+}
 
 /**
  * Con caja de ofertas del tema, los precios salen de la página, pero el aspecto

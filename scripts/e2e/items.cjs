@@ -636,6 +636,33 @@ async function main() {
   });
   await prisma.theme.updateMany({ where: { shopId: SEED.shopId }, data: { tokens: { submit: { priceDisplay: 'total' } } } });
 
+  // Color del botón «Comprar ahora» para ESTE producto (y también «Finalizar pedido»).
+  await prisma.theme.updateMany({ where: { shopId: SEED.shopId }, data: { tokens: { submit: { priceDisplay: 'total' }, trigger: { bg: '#111111' },
+    triggerByProduct: [{ productId: FIX.PRODUCT_GID, title: FIX.PRODUCT_TITLE, bg: '#dc2626', color: '#fde68a', alsoSubmit: true }, { productId: 'gid://shopify/Product/424242', title: 'Otro', bg: '#2563eb', color: '#ffffff' }] } } });
+  await scenario(browser, 'S4j', 'color del botón por producto', {
+    seed: {},
+    steps: async ({ page, rec, phone }) => {
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await sleep(1500);
+      rec.notes.boton = await page.evaluate(() => {
+        const hosts = [...document.querySelectorAll('[data-cod-form]')];
+        for (const h of hosts) { const t = h.shadowRoot?.querySelector('.cod-trigger'); if (t) { const cs = getComputedStyle(t); return `${cs.backgroundColor} | ${cs.color}`; } }
+        return null;
+      });
+      await openForm(page);
+      rec.notes.finalizar = await page.evaluate(() => { const s = document.querySelector('[data-cod-modal]')?.shadowRoot?.querySelector('.cod-submit'); return s ? getComputedStyle(s).backgroundColor : null; });
+      await fillContact(page, phone);
+      await chooseProvince(page, SD);
+      await fillAddressAndSubmit(page, rec);
+    },
+    ui: (rec) => {
+      check(/rgb\(220, 38, 38\) \| rgb\(253, 230, 138\)/.test(rec.notes.boton || ''), 'S4j: el botón que abre el formulario tiene el color de ESTE producto (rojo con letra amarilla)', String(rec.notes.boton));
+      check(/rgb\(220, 38, 38\)/.test(rec.notes.finalizar || ''), 'S4j: «Finalizar pedido» también (se pidió)', String(rec.notes.finalizar));
+    },
+    expect: { [P]: 1 },
+  });
+  await prisma.theme.updateMany({ where: { shopId: SEED.shopId }, data: { tokens: { submit: { priceDisplay: 'total' } } } });
+
   // Teclado del celular abierto (la parte visible baja a la mitad): la ventana ocupa todo
   // lo visible (no se ve «doblada»), el campo que se llena se ve y se puede subir a ver lo de arriba.
   await scenario(browser, 'S4c', 'teclado abierto: la ventana no se corta', {

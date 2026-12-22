@@ -554,6 +554,18 @@ export default function EditorFacil() {
     touch();
   };
 
+  /** Elige un producto y le pone su propio color al botón que abre el formulario. */
+  const addButtonProduct = async () => {
+    const picked = await pickResources({ type: 'product' });
+    const p = picked?.[0] as { id?: string; title?: string } | undefined;
+    if (!p?.id) return;
+    upTok((t) => {
+      const list = t.triggerByProduct ?? [];
+      if (list.some((x) => x.productId === p.id)) return t;
+      return { ...t, triggerByProduct: [...list, { productId: p.id!, title: String(p.title ?? '').slice(0, 200), bg: '#16a34a', color: '#ffffff', alsoSubmit: false }] };
+    });
+    touch();
+  };
   const save = () => fetcher.submit(
     { data: JSON.stringify({ fields, tokens: tok, where, products, ship, coupons, after, locMode, blockBlacklist, blockLowDelivery, blockMediumDelivery, blockFewHistory, otherImages }) },
     { method: 'post' },
@@ -799,6 +811,27 @@ export default function EditorFacil() {
                 <input type="color" value={/^#[0-9a-f]{6}$/i.test(color) ? color : '#111111'} onChange={(e) => { setColor(e.target.value); touch(); }} /><Ic s={ColorIcon} />
               </label>
             </div>
+            <span className="ef-label">Color del botón «{trigger || 'Comprar ahora'}» en un producto (opcional)</span>
+            <p className="ef-hint">Cada producto puede tener su propio color en el botón que abre el formulario. Los demás usan el de arriba.</p>
+            {(tok.triggerByProduct ?? []).map((pb, i) => {
+              const setPb = (p: Partial<typeof pb>) => { upTok((t) => ({ ...t, triggerByProduct: (t.triggerByProduct ?? []).map((x, j) => (j === i ? { ...x, ...p } : x)) })); touch(); };
+              return (
+                <div key={pb.productId} className="ef-pbtn">
+                  <span className="ef-pbtn-pv" style={{ background: pb.bg, color: pb.color }}>{trigger || 'Comprar ahora'}</span>
+                  <div className="ef-pbtn-main">
+                    <b>{pb.title || 'Producto'}</b>
+                    <div className="ef-savecustom">
+                      <label>Fondo <input type="color" aria-label={`Fondo del botón en ${pb.title}`} value={/^#[0-9a-f]{6}$/i.test(pb.bg) ? pb.bg : '#111111'} onChange={(e) => setPb({ bg: e.target.value })} /></label>
+                      <label>Texto <input type="color" aria-label={`Texto del botón en ${pb.title}`} value={/^#[0-9a-f]{6}$/i.test(pb.color) ? pb.color : '#ffffff'} onChange={(e) => setPb({ color: e.target.value })} /></label>
+                      <label><input type="checkbox" style={{ width: 'auto', height: 'auto' }} checked={pb.alsoSubmit} onChange={(e) => setPb({ alsoSubmit: e.target.checked })} /> También «{submitText || 'Finalizar pedido'}»</label>
+                    </div>
+                  </div>
+                  <button type="button" className="ef-del" aria-label={`Quitar el color de ${pb.title}`}
+                    onClick={() => { upTok((t) => ({ ...t, triggerByProduct: (t.triggerByProduct ?? []).filter((_, j) => j !== i) })); touch(); }}><Ic s={DeleteIcon} /></button>
+                </div>
+              );
+            })}
+            <button type="button" className="ef-btn-ghost" onClick={() => void addButtonProduct()}><Ic s={ProductIcon} />Poner otro color al botón en un producto</button>
             <label className={`ef-pill big${showPrice ? ' on' : ''}`}>
               <input type="checkbox" checked={showPrice} onChange={(e) => { setShowPrice(e.target.checked); touch(); }} />
               {showPrice && <Ic s={CheckIcon} size={16} />}Mostrar el total en el botón de confirmar
@@ -1201,6 +1234,10 @@ html.cod-dark .ef-detail{--detail:#10141a}
 .ef-add-ic{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:#EEF4FF;color:#1A73E8;flex:none}
 .ef-label{display:flex;flex-direction:column;gap:6px;margin:10px 0 0;font-size:14px;font-weight:700;color:#344054}
 .ef-colors{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+.ef-pbtn{display:flex;align-items:center;gap:12px;padding:10px 12px;margin:8px 0;border:1px solid var(--line);border-radius:14px;background:var(--card,transparent)}
+.ef-pbtn-pv{flex:none;padding:8px 14px;border-radius:999px;font-weight:800;font-size:13px;max-width:140px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ef-pbtn-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ef-pbtn-main b{font-size:14px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ef-colors button,.ef-custom{width:42px;height:42px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #D0D5DD,0 4px 10px -4px rgba(16,24,40,.25),inset 0 1px 0 rgba(255,255,255,.3);cursor:pointer}
 .ef-colors button.on{box-shadow:0 0 0 3px #0B0D10,0 6px 14px -4px rgba(0,0,0,.4)}
 .ef-custom{display:grid;place-items:center;background:var(--soft-grad);color:#475467;position:relative;overflow:hidden}

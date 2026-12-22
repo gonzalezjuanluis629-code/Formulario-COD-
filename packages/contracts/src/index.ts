@@ -280,6 +280,18 @@ export const ThemeTokensSchema = z.object({
   customCss: z.string().default(''),
   /** Resumen pequeño encima del botón: subtotal, descuento, envío y total. */
   orderSummary: z.object({ show: z.boolean().default(true) }).default({}),
+  /**
+   * Color del botón que abre el formulario («Comprar ahora») para productos
+   * concretos. Los demás usan el de siempre (trigger.bg / trigger.color).
+   */
+  triggerByProduct: z.array(z.object({
+    productId: z.string().max(80),
+    title: z.string().max(200).default(''),
+    bg: z.string().max(20),
+    color: z.string().max(20).default('#ffffff'),
+    /** También el botón «Finalizar pedido» de ese producto. */
+    alsoSubmit: z.boolean().default(false),
+  })).max(100).catch([]).default([]),
   /** Botones (trigger y submit) totalmente configurables. */
   trigger: TriggerButtonSchema.default({}),
   submit: SubmitButtonSchema.default({}),
