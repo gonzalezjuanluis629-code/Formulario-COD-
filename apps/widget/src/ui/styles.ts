@@ -412,10 +412,9 @@ ${cardAnimationCss('cod-card', '.cod-bump-on,.cod-upsell-on')}
 
 /* ── Modal (modo popup) ── */
 .cod-ico{display:inline-flex;align-items:center}.cod-ico-svg{width:1.25em;height:1.25em;display:block}
-/* La capa ocupa toda la pantalla y NO se encoge con el teclado (sale encima, como en
-   un formulario normal). Sí sigue el desplazamiento del iPhone (--cod-vv-top) para que
-   no tenga que mover la página con cada letra. */
-.cod-modal-overlay{position:fixed;left:0;right:0;top:var(--cod-vv-top,0px);height:var(--cod-full-h,100%);
+/* La capa ocupa toda la pantalla y NO se encoge ni se mueve con el teclado (sale
+   encima, como en un formulario normal). */
+.cod-modal-overlay{position:fixed;left:0;right:0;top:0;height:var(--cod-full-h,100%);
   z-index:2147483000;display:flex;align-items:flex-end;justify-content:center;
   background:rgba(0,0,0,.55);opacity:0;transition:opacity .22s var(--cod-ease);overscroll-behavior:contain}
 .cod-modal-overlay.cod-open{opacity:1}

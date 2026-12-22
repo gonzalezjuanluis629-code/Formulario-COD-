@@ -172,7 +172,10 @@ function paintSummary(root: HTMLElement, state: FormState): void {
   const els = [...root.querySelectorAll<HTMLElement>('.cod-summary')];
   const q = state.quote;
   if (!els.length) return;
-  if (!q) { els.forEach((el) => { el.hidden = true; }); return; }
+  if (!q) { els.forEach((el) => { if (!el.hidden) el.hidden = true; }); return; }
+  // La misma cotización (p. ej. con cada letra): no se vuelve a armar nada.
+  const qk = `${q.subtotalCents}|${q.addonsCents}|${q.discountCents}|${q.shippingCents}|${q.codFeeCents}|${q.totalCents}|${q.currency}`;
+  if (els.every((el) => !el.hidden && el.dataset.q === qk)) return;
   const cur = q.currency;
   const row = (label: string, value: string, cls = '') => `<div class="cod-sum-row${cls ? ` ${cls}` : ''}"><span>${esc(label)}</span><span>${value}</span></div>`;
   const rows = [
@@ -184,8 +187,8 @@ function paintSummary(root: HTMLElement, state: FormState): void {
     row('Total', money(q.totalCents, cur), 'cod-sum-total'),
   ].join('');
   for (const el of els) {
-    if (el.innerHTML !== rows) el.innerHTML = rows;
-    el.hidden = false;
+    if (el.dataset.q !== qk) { el.innerHTML = rows; el.dataset.q = qk; }
+    if (el.hidden) el.hidden = false;
   }
 }
 
@@ -360,10 +363,15 @@ function renderField(
   // «Máximo N caracteres» que mueve el formulario justo cuando el cliente toca.
   const maxLen = f.validation?.maxLength != null ? ` maxlength="${Number(f.validation.maxLength)}"` : '';
 
+  // Pistas para el teclado del celular: autocompletar (nombre, dirección…) y, en la
+  // dirección, sin corrector ni revisión de ortografía (en el iPhone revisaba el texto
+  // largo con cada letra y se trababa; además «corregía» nombres de calles).
+  const hint = fieldHints(f);
+
   let control: string;
   switch (f.type) {
     case 'textarea':
-      control = `<textarea id="${id}" rows="2"${maxLen} placeholder="${esc(f.placeholder)}"></textarea>`;
+      control = `<textarea id="${id}" rows="2"${maxLen}${hint} placeholder="${esc(f.placeholder)}"></textarea>`;
       break;
     case 'select':
       control = `<div class="cod-select"><select id="${id}">
@@ -392,7 +400,7 @@ function renderField(
       break;
     default: {
       const type = f.type === 'email' ? 'email' : f.type === 'date' ? 'date' : f.type === 'time' ? 'time' : 'text';
-      control = `<input type="${type}" id="${id}"${maxLen}
+      control = `<input type="${type}" id="${id}"${maxLen}${hint}
         placeholder="${esc(f.placeholder)}" ${f.type === 'number' ? 'inputmode="numeric"' : ''}>`;
     }
   }
@@ -452,10 +460,11 @@ function update(root: HTMLElement, state: FormState): void {
     if (key !== state.shownKey) { state.shownKey = key; repaintOffers(root, state); }
     const visible = new Set(state.visibleFields().map((f) => f.key));
 
+    // Con cada letra pasa por aquí: solo se toca lo que cambia (escribir no mueve nada).
     root.querySelectorAll<HTMLElement>('.cod-field').forEach((el) => {
       const key = el.dataset.key!;
       const show = visible.has(key) || !state.config.fields.some((f) => f.key === key);
-      el.classList.toggle('cod-hidden', !show);
+      if (el.classList.contains('cod-hidden') === show) el.classList.toggle('cod-hidden', !show);
     });
 
     if (state.config.tokens.submit.priceDisplay !== 'none' || state.config.tokens.orderSummary?.show !== false
@@ -468,8 +477,10 @@ function update(root: HTMLElement, state: FormState): void {
       const required = state.visibleFields().filter((f) => f.required);
       const done = required.filter((f) => !validateField(f, state.values[f.key] ?? '')).length;
       const pct = required.length ? (done / required.length) * 100 : 0;
-      bar.style.width = `${pct}%`;
-      root.querySelector('.cod-submit')?.classList.toggle('cod-ready', pct === 100);
+      const w = `${pct}%`;
+      if (bar.style.width !== w) bar.style.width = w;
+      const btn = root.querySelector('.cod-submit');
+      if (btn && btn.classList.contains('cod-ready') !== (pct === 100)) btn.classList.toggle('cod-ready', pct === 100);
     }
   }));
 }
@@ -506,10 +517,23 @@ function setError(wrap: HTMLElement, msg: string) {
   const e = wrap.querySelector('.cod-err');
   if (e) e.textContent = msg;
 }
+/** Autocompletar y corrector según el dato (por su clave o su nombre). */
+function fieldHints(f: Field): string {
+  const k = `${f.key} ${f.label}`.toLowerCase();
+  const isAddress = f.type === 'textarea' || /direcci|address|calle|street|sector|referencia/.test(k);
+  if (/fullname|nombre|name/.test(k) && !isAddress) return ' autocomplete="name" autocapitalize="words" spellcheck="false" autocorrect="off"';
+  if (f.type === 'email') return ' autocomplete="email" autocapitalize="off" spellcheck="false" autocorrect="off"';
+  if (/city|ciudad|municipio/.test(k)) return ' autocomplete="address-level2" spellcheck="false" autocorrect="off"';
+  if (isAddress) return ' autocomplete="street-address" spellcheck="false" autocorrect="off"';
+  return '';
+}
+
 function clearError(wrap: HTMLElement) {
-  wrap.classList.remove('cod-invalid');
+  // Solo si hay un error: con cada letra se llamaba y reescribía la clase del campo
+  // (el celular recalculaba estilos y la grabación del mapa de calor lo anotaba).
+  if (wrap.classList.contains('cod-invalid')) wrap.classList.remove('cod-invalid');
   const e = wrap.querySelector('.cod-err');
-  if (e) e.textContent = '';
+  if (e && e.textContent) e.textContent = '';
 }
 
 /** YouTube / Vimeo como iframe; cualquier otra URL como <video>. */

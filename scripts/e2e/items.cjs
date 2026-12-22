@@ -608,10 +608,39 @@ async function main() {
       await page.evaluate(() => window.__kb(Math.round(window.__full * 0.48)));
       await sleep(250);
       rec.notes.conTeclado = await look();
-      // El iPhone desplaza la vista 120 px: la ventana la sigue (no tiene que mover la página con cada letra).
+      // El iPhone desplaza la vista 120 px: la ventana NO lo persigue (lo hace el iPhone solo, fluido).
       await page.evaluate(() => window.__shift(120));
       await sleep(200);
       rec.notes.desplazado = await look();
+      // Como el iPhone: con cada letra, si el campo no se ve encima del teclado, mueve la
+      // vista para mostrarlo. Si la ventana «persigue» ese movimiento, el campo se vuelve
+      // a esconder y el iPhone mueve otra vez… con cada letra (se traba).
+      await page.evaluate(() => window.__shift(0));
+      await cod(page, '#cod-address').focus();
+      await sleep(400);
+      rec.notes.pelea = await page.evaluate(async () => {
+        const r = document.querySelector('[data-cod-modal]').shadowRoot;
+        const el = r.querySelector('#cod-address');
+        const vv = window.visualViewport;
+        let shifts = 0;
+        // Al tocar el campo, el iPhone ya movió la vista para mostrarlo (como hace de verdad).
+        vv.offsetTop = 250; vv.dispatchEvent(new Event('scroll'));
+        await new Promise((res) => setTimeout(res, 300));
+        const ios = () => {
+          const b = el.getBoundingClientRect();
+          const top = vv.offsetTop, bot = vv.offsetTop + vv.height - 10;
+          if (b.bottom > bot) { shifts++; vv.offsetTop += Math.round(b.bottom - bot); vv.dispatchEvent(new Event('scroll')); }
+          else if (b.top < top) { shifts++; vv.offsetTop = Math.max(0, vv.offsetTop - Math.round(top - b.top)); vv.dispatchEvent(new Event('scroll')); }
+        };
+        el.addEventListener('input', () => requestAnimationFrame(() => requestAnimationFrame(ios)));
+        for (const ch of 'Calle Duarte 25') {
+          el.value += ch; el.dispatchEvent(new Event('input', { bubbles: true }));
+          await new Promise((res) => setTimeout(res, 60));
+        }
+        await new Promise((res) => setTimeout(res, 300));
+        return { shifts, offsetTop: vv.offsetTop };
+      });
+      await page.evaluate(() => window.__shift(0));
       // Escribir con el teclado abierto: cada letra sin tareas largas.
       await page.evaluate(() => { window.__long = []; try { new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__long.push(Math.round(e.duration)))).observe({ entryTypes: ['longtask'] }); } catch {} });
       await cod(page, '#cod-address').pressSequentially('Calle Duarte 25, Los Mina', { delay: 25 });
@@ -638,7 +667,8 @@ async function main() {
       const d = rec.notes.desplazado || {};
       check(!k.kb && Math.abs(k.altoVentana - n.altoVentana) <= 2 && k.arriba === n.arriba, 'S4c: con el teclado la ventana NO se encoge ni se corta (queda igual; el teclado sale encima)', JSON.stringify({ k, n }));
       check(k.campoSeVe === true && d.campoSeVe === true, 'S4c: el campo que se llena se ve encima del teclado', JSON.stringify({ k: k.campoSeVe, d: d.campoSeVe }));
-      check(d.capaArriba === 120 && Math.abs(d.altoVentana - n.altoVentana) <= 2, 'S4c: si el iPhone mueve la vista, la ventana la sigue (no se traba al escribir)', JSON.stringify(d));
+      check(d.capaArriba === 0 && Math.abs(d.altoVentana - n.altoVentana) <= 2, 'S4c: si el iPhone mueve la vista, la ventana no lo persigue ni cambia de tamaño', JSON.stringify(d));
+      check((rec.notes.pelea?.shifts ?? 99) <= 1, 'S4c: escribiendo la dirección, el iPhone no tiene que mover la vista con cada letra (no se traba)', JSON.stringify(rec.notes.pelea));
       check(rec.notes.paginaAbierta === 'paused' && rec.notes.paginaCerrada === 'running', 'S4c: las animaciones de la página se detienen con la ventana abierta y vuelven al cerrarla', `${rec.notes.paginaAbierta} → ${rec.notes.paginaCerrada}`);
       check(rec.notes.cambiosQuieto < 5, 'S4c: con la ventana quieta, la página no cambia sin parar', String(rec.notes.cambiosQuieto));
       check(Array.isArray(rec.notes.tareasLargas) && !rec.notes.tareasLargas.some((x) => x > 50), 'S4c: escribir no se traba (ninguna tarea larga por letra)', JSON.stringify(rec.notes.tareasLargas));

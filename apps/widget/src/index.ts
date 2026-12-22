@@ -419,14 +419,14 @@ function openModal(shadow: ShadowRoot | null, config: WidgetConfig, renderInto: 
 
   const overlay = document.createElement('div');
   overlay.className = `cod-modal-overlay cod-mode-${config.tokens.display ?? 'sheet'}`;
-  // Teclado del celular: la ventana NO se encoge (el teclado sale encima, como en
-  // un formulario normal), pero SÍ sigue el desplazamiento que hace el iPhone al
-  // abrirlo (--cod-vv-top). Si no, el iPhone movía toda la página para que se viera
-  // el campo y lo volvía a hacer con cada letra: se trababa al escribir. Debajo del
-  // formulario se deja el alto del teclado (--cod-kb-h) para poder subir el campo
-  // por encima de él, y el campo se centra en la parte que se ve.
+  // Teclado del celular: la ventana NO se encoge ni se mueve (el teclado sale encima,
+  // como en un formulario normal). Si el iPhone desplaza la vista, lo hace él solo:
+  // la ventana no lo «persigue» (perseguirlo, un cuadro tarde, se sentía trabado al
+  // escribir). Debajo del formulario se deja el alto del teclado (--cod-kb-h) para
+  // subir el campo por encima de él, y el campo se centra en la parte que se ve: así
+  // el iPhone no tiene que mover nada con cada letra.
   const vv = window.visualViewport;
-  let fitRaf = 0, fitTop = -1, kbH = -1, fitFull = -1;
+  let fitRaf = 0, kbH = -1, fitFull = -1;
   const touch = !!window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   // Alto de la pantalla SIN teclado (el más alto visto; se reinicia al girar el teléfono).
   let fullH = Math.round(vv?.height ?? window.innerHeight), fullW = Math.round(vv?.width ?? window.innerWidth);
@@ -446,14 +446,13 @@ function openModal(shadow: ShadowRoot | null, config: WidgetConfig, renderInto: 
     if (!vv || fitRaf) return;
     fitRaf = requestAnimationFrame(() => {
       fitRaf = 0;
-      const t = Math.round(vv.offsetTop), h = Math.round(vv.height), w = Math.round(vv.width);
+      const h = Math.round(vv.height), w = Math.round(vv.width);
       if (Math.abs(w - fullW) > 40) { fullW = w; fullH = h; } // giró el teléfono
       // Solo en pantallas táctiles una bajada grande es el teclado; si no, la ventana
       // sigue el tamaño de la pantalla (p. ej. al achicar la del computador).
       const open = touch && h < fullH - 120 && h < fullH * 0.8;
       if (!open) fullH = h;
       if (fullH !== fitFull) { fitFull = fullH; overlay.style.setProperty('--cod-full-h', `${fullH}px`); }
-      if (t !== fitTop) { fitTop = t; overlay.style.setProperty('--cod-vv-top', `${t}px`); }
       const k = open ? fullH - h : 0;
       if (k !== kbH) {
         const opened = k > 0 && kbH <= 0;
@@ -465,7 +464,6 @@ function openModal(shadow: ShadowRoot | null, config: WidgetConfig, renderInto: 
     });
   };
   vv?.addEventListener('resize', fit, { passive: true });
-  vv?.addEventListener('scroll', fit, { passive: true });
   // Con el teclado ya abierto, al pasar a otro campo también queda a la vista.
   overlay.addEventListener('focusin', () => { if (kbH > 0) window.setTimeout(showFocused, 280); });
   const pausedHosts = [...document.querySelectorAll<HTMLElement>('[data-cod-form]')];
@@ -532,7 +530,6 @@ function openModal(shadow: ShadowRoot | null, config: WidgetConfig, renderInto: 
     document.getElementById('cod-page-pause')?.remove();
     document.removeEventListener('keydown', esc);
     vv?.removeEventListener('resize', fit);
-    vv?.removeEventListener('scroll', fit);
     if (fitRaf) cancelAnimationFrame(fitRaf);
     pausedHosts.forEach((h) => h.removeAttribute('data-cod-paused'));
     setTimeout(() => portal.remove(), 250);
@@ -667,21 +664,24 @@ export class FormState {
     if (!this.captureLeads) return;
     const digits = (this.values.phone ?? '').replace(/\D/g, '');
     if (digits.length < 10) return;
-    const v = this.values;
-    const name = (v.fullName || [v.firstName, v.lastName].filter(Boolean).join(' ')).trim();
-    const body = {
-      formId: this.config.formId, sessionId: this.idempotencyKey, phone: v.phone, name: name || undefined,
-      province: (v.province || v.provinceCode || '').trim() || undefined, city: (v.city || v.municipality || '').trim() || undefined,
-      address: (v.address || v.street || '').trim() || undefined,
-      product: this.config.product.title, variantId: this.variantId, qty: this.qty,
-      totalCents: this.quote?.totalCents ?? this.unitPriceCents * this.qty, currency: this.quote?.currency,
-      // Para el «Inicio de pago» del servidor (mismo id que el del píxel).
-      ...metaAttribution(), checkoutEventId: checkoutId(),
-    };
-    const key = JSON.stringify([body.phone, body.name, body.province, body.city, body.address]);
-    if (key === this.leadSent) return;
+    // Con cada letra solo se reprograma el envío: el pedido abandonado (cookies del
+    // píxel, dirección de la página…) se arma cuando deja de escribir. Leer las cookies
+    // con cada letra (lo que se escribe después del WhatsApp, como la dirección) trababa el iPhone.
     clearTimeout(this.leadTimer);
     this.leadTimer = window.setTimeout(() => {
+      const v = this.values;
+      const name = (v.fullName || [v.firstName, v.lastName].filter(Boolean).join(' ')).trim();
+      const body = {
+        formId: this.config.formId, sessionId: this.idempotencyKey, phone: v.phone, name: name || undefined,
+        province: (v.province || v.provinceCode || '').trim() || undefined, city: (v.city || v.municipality || '').trim() || undefined,
+        address: (v.address || v.street || '').trim() || undefined,
+        product: this.config.product.title, variantId: this.variantId, qty: this.qty,
+        totalCents: this.quote?.totalCents ?? this.unitPriceCents * this.qty, currency: this.quote?.currency,
+        // Para el «Inicio de pago» del servidor (mismo id que el del píxel).
+        ...metaAttribution(), checkoutEventId: checkoutId(),
+      };
+      const key = JSON.stringify([body.phone, body.name, body.province, body.city, body.address]);
+      if (key === this.leadSent) return;
       this.leadSent = key;
       try { api.lead(body, () => this.markNoHelp()); } catch { /* nunca bloquea */ }
     }, 1000);
