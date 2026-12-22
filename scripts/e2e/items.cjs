@@ -552,6 +552,31 @@ async function main() {
     expect: { [P]: 1 },
   });
 
+  // Correo opcional mal escrito («ana@gmail»): el formulario NO lo frena, el pedido se
+  // crea en Shopify (sin ese correo, que Shopify rechazaría) y lo escrito queda anotado.
+  await scenario(browser, 'S4h', 'correo opcional mal escrito no frena el pedido', {
+    seed: {},
+    steps: async ({ page, rec, phone }) => {
+      await openForm(page);
+      await fillContact(page, phone);
+      await cod(page, '#cod-email').fill('ana@gmail');
+      await cod(page, '#cod-email').blur();
+      await sleep(300);
+      rec.notes.aviso = await page.evaluate(() => document.querySelector('[data-cod-modal]')?.shadowRoot?.querySelector('.cod-field[data-key="email"] .cod-err')?.textContent ?? '');
+      await chooseProvince(page, SD);
+      await fillAddressAndSubmit(page, rec);
+      const { order } = rec.submissionId ? await orderOf(rec.submissionId) : { order: null };
+      rec.notes.correoPedido = order ? (order.email ?? null) : 'sin pedido';
+      rec.notes.anotado = order ? JSON.stringify(order).includes('ana@gmail') : false;
+    },
+    ui: (rec) => {
+      check(!rec.notes.aviso, 'S4h: no sale error en el correo opcional mal escrito', rec.notes.aviso);
+      check(rec.notes.correoPedido === null || rec.notes.correoPedido === undefined, 'S4h: el pedido sale sin ese correo (Shopify lo rechazaría)', String(rec.notes.correoPedido));
+      check(rec.notes.anotado === true, 'S4h: lo que escribió como correo queda anotado en el pedido', String(rec.notes.anotado));
+    },
+    expect: { [P]: 1 },
+  });
+
   // Teclado del celular abierto (la parte visible baja a la mitad): la ventana ocupa todo
   // lo visible (no se ve «doblada»), el campo que se llena se ve y se puede subir a ver lo de arriba.
   await scenario(browser, 'S4c', 'teclado abierto: la ventana no se corta', {

@@ -112,6 +112,8 @@ function orderCreate(vars) {
   if (!a.address1) err(['order', 'shippingAddress', 'address1'], "Address1 can't be blank");
   if (!a.countryCode) err(['order', 'shippingAddress', 'countryCode'], "Country can't be blank");
   if (o.phone && !/^\+\d{8,15}$/.test(o.phone)) err(['order', 'phone'], 'Phone is invalid');
+  // Como Shopify: un correo mal escrito rechaza el pedido.
+  if (o.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(o.email)) err(['order', 'email'], 'Email is invalid');
   // Como Shopify: un cobro (SALE) de 0 rechaza el pedido.
   (o.transactions || []).forEach((t) => {
     if (t.kind === 'SALE' && !(Number(t.amountSet && t.amountSet.shopMoney && t.amountSet.shopMoney.amount) > 0)) err(['order', 'transactions'], 'Transactions Amount must be greater than zero for sale transactions');

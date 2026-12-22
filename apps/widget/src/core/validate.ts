@@ -21,7 +21,9 @@ export function validateField(f: Field, value: string): string | null {
   if (maxLength != null && v.length > maxLength) return message ?? `Máximo ${maxLength} caracteres.`;
   if (regex && !new RegExp(regex).test(v)) return message ?? 'Formato no válido.';
 
-  if (f.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) return 'Revisa el correo.';
+  // Correo opcional mal escrito: no frena el pedido (el pedido sale sin correo en
+  // Shopify y lo que escribió queda en las respuestas). Solo si es obligatorio se pide bien.
+  if (f.type === 'email' && f.required && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) return 'Revisa el correo.';
   if (f.type === 'phone' && !validPhone(v)) return PHONE_ERROR_MESSAGE;
   return null;
 }
